@@ -1,0 +1,5 @@
+.index/
+compile_commands.json
+compile_flags.txt
+IndexDatabase/
+build/

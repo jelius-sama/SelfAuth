@@ -1,0 +1,4 @@
+module Fio {
+    header "lib/fio/fio-stl.h"
+    export *
+}
