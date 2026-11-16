@@ -1,16 +1,28 @@
 cmake_minimum_required(VERSION 3.29)
-project(SelfAuth LANGUAGES Swift)
+project(SelfAuth LANGUAGES Swift C)
 
 set(TARGET_NAME "SelfAuth")
 
-set(CMAKE_EXPORT_COMPILE_COMMANDS OFF)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+find_package(OpenSSL REQUIRED)
+
+
 
 add_executable(${TARGET_NAME}
     src/main.swift
-    src/add.swift
+    src/server.c
 )
 
-set(SWIFTFLAGS)
+target_include_directories(${TARGET_NAME} PRIVATE 
+    ${CMAKE_CURRENT_SOURCE_DIR}/lib/fio
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+set(SWIFTFLAGS
+    -parse-as-library
+)
 
 set(LLDFLAGS
     -static-stdlib
@@ -32,21 +44,46 @@ else()
     list(APPEND SWIFTFLAGS
         -g
     )
-    # list(APPEND LLDFLAGS)
+    list(APPEND LLDFLAGS)
 endif()
 
-target_compile_options(${TARGET_NAME} PRIVATE ${SWIFTFLAGS})
+target_compile_options(${TARGET_NAME} PRIVATE
+    "$<$<COMPILE_LANGUAGE:Swift>:${SWIFTFLAGS}>"
+)
+
 target_link_options(${TARGET_NAME} PRIVATE ${LLDFLAGS})
+# Link OpenSSL to your target executable
+target_link_libraries(${TARGET_NAME} PRIVATE 
+    OpenSSL::SSL
+    OpenSSL::Crypto
+)
 
-# Force the compiler to build the index store for LSP cross-file resolution
-target_compile_options(${TARGET_NAME} PRIVATE -index-store-path ${CMAKE_CURRENT_SOURCE_DIR}/.index)
+# Point Swift exclusively to src/ where server.h lives. 
+# No FIO_HTTP macro is injected, insulating Swift from the C macros.
+target_compile_options(${TARGET_NAME} PRIVATE 
+    "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-Xcc -I${CMAKE_CURRENT_SOURCE_DIR}/src>"
+    "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-Xcc -fmodule-map-file=${CMAKE_CURRENT_SOURCE_DIR}/module.modulemap>"
+    "$<$<COMPILE_LANGUAGE:Swift>:-index-store-path;${CMAKE_CURRENT_SOURCE_DIR}/.index>"
+)
 
-# Dynamically generate compile_flags.txt at configure time.
-# This evaluates the target sources automatically and bypasses the Ninja .rsp generation.
-set(LSP_FLAGS "-module-name\n${TARGET_NAME}\n-index-store-path\n${CMAKE_CURRENT_SOURCE_DIR}/.index\n$<JOIN:$<TARGET_PROPERTY:${TARGET_NAME},SOURCES>,\n>")
+set(SWIFT_SOURCES "$<FILTER:$<TARGET_PROPERTY:${TARGET_NAME},SOURCES>,INCLUDE,\\.swift$>")
+
+# for autocomplete
+set(LSP_FLAGS_LIST
+    "-module-name"
+    "${TARGET_NAME}"
+    "-index-store-path"
+    "${CMAKE_CURRENT_SOURCE_DIR}/.index"
+    "-Xcc"
+    "-I${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "-Xcc"
+    "-fmodule-map-file=${CMAKE_CURRENT_SOURCE_DIR}/module.modulemap"
+    "$<JOIN:${SWIFT_SOURCES},\n>"
+)
+
+string(JOIN "\n" LSP_FLAGS_CONTENT ${LSP_FLAGS_LIST})
 
 file(GENERATE
     OUTPUT "${CMAKE_CURRENT_SOURCE_DIR}/compile_flags.txt"
-    CONTENT "${LSP_FLAGS}\n"
+    CONTENT "${LSP_FLAGS_CONTENT}\n"
 )
-
