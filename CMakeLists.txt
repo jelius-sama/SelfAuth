@@ -71,7 +71,7 @@ target_link_libraries(${TARGET_NAME} PRIVATE
 
 # Point Swift exclusively to src/ and cutil's generated include dir,
 # using the generated module.modulemap inside the build folder.
-target_compile_options(${TARGET_NAME} PRIVATE 
+target_compile_options(${TARGET_NAME} PRIVATE
     "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-Xcc -I${CMAKE_CURRENT_SOURCE_DIR}/src>"
     "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-Xcc -I${CUTIL_INCLUDE_DIR}>"
     "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-Xcc -fmodule-map-file=${CMAKE_CURRENT_BINARY_DIR}/module.modulemap>"
@@ -80,7 +80,7 @@ target_compile_options(${TARGET_NAME} PRIVATE
 
 set(SWIFT_SOURCES "$<FILTER:$<TARGET_PROPERTY:${TARGET_NAME},SOURCES>,INCLUDE,\\.swift$>")
 
-# for autocomplete (SourceKit-LSP)
+# for autocomplete and LSP service
 set(LSP_FLAGS_LIST
     "-working-directory"
     "${CMAKE_CURRENT_SOURCE_DIR}"
