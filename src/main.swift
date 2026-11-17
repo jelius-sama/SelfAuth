@@ -1,17 +1,20 @@
+import Cutil
 import Glibc
 import Server
 
 private var stateLock = pthread_mutex_t()
-private var dataStore: [String] = []
+private var dataStore: [Swift.String] = []
 
-func handleRequest(req: OpaquePointer?, method: StringView, path: StringView, body: StringView) {
+func handleRequest(
+    req: OpaquePointer?, method: String, path: String, body: String
+) {
     guard let req = req else { return }
 
-    let pathStr: String
+    let pathStr: Swift.String
     if let data = path.data, path.len > 0 {
         let ptr = UnsafeRawPointer(data).bindMemory(to: UInt8.self, capacity: path.len)
         let buffer = UnsafeBufferPointer(start: ptr, count: path.len)
-        pathStr = String(decoding: buffer, as: UTF8.self)
+        pathStr = Swift.String(decoding: buffer, as: UTF8.self)
     } else {
         pathStr = ""
     }
@@ -44,7 +47,7 @@ func handleRequest(req: OpaquePointer?, method: StringView, path: StringView, bo
 
         let bodyPtr = UnsafeRawPointer(rawData).bindMemory(to: UInt8.self, capacity: body.len)
         let bodyBuffer = UnsafeBufferPointer(start: bodyPtr, count: body.len)
-        let bodyStr = String(decoding: bodyBuffer, as: UTF8.self)
+        let bodyStr = Swift.String(decoding: bodyBuffer, as: UTF8.self)
 
         pthread_mutex_lock(&stateLock)
         // Store escaped and quoted JSON string representation

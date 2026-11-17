@@ -1,4 +1,0 @@
-module Server {
-    header "src/server.h"
-    export *
-}

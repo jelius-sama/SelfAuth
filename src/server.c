@@ -13,8 +13,8 @@ static void on_http_request(fio_http_s *req) {
     fio_str_info_s method = fio_http_method(req);
     fio_str_info_s path = fio_http_path(req);
 
-    StringView m = {method.buf, method.len};
-    StringView p = {path.buf, path.len};
+    String m = {method.buf, method.len};
+    String p = {path.buf, path.len};
 
     size_t body_len = fio_http_body_length(req);
     const char *body_data = NULL;
@@ -29,7 +29,7 @@ static void on_http_request(fio_http_s *req) {
         }
     }
 
-    StringView b = {body_data, actual_len};
+    String b = {body_data, actual_len};
     app_handler((HttpRequest *)req, m, p, b);
 }
 

@@ -1,0 +1,9 @@
+module Server {
+    header "@CMAKE_CURRENT_SOURCE_DIR@/src/server.h"
+    export *
+}
+
+module Cutil {
+    header "@CUTIL_INCLUDE_DIR@/cutil.h"
+    export *
+}
