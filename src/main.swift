@@ -3,31 +3,18 @@ import Glibc
 import Server
 
 private var stateLock = pthread_mutex_t()
-private var dataStore: [Swift.String] = []
+private var dataStore: Array<Swift.String> = []
 
 func handleRequest(
     req: OpaquePointer?, method: String, path: String, body: String
 ) {
     guard let req = req else { return }
-
-    let pathStr: Swift.String
-    if let data = path.data, path.len > 0 {
-        let ptr = UnsafeRawPointer(data).bindMemory(to: UInt8.self, capacity: path.len)
-        let buffer = UnsafeBufferPointer(start: ptr, count: path.len)
-        pathStr = Swift.String(decoding: buffer, as: UTF8.self)
-    } else {
-        pathStr = ""
-    }
-
-    guard pathStr == "/" else {
+    guard memcmp(path.data, "/", 1) == 0 else {
         server_send_text(req, 404, "Not Found\n")
         return
     }
 
-    let isGet = method.len == 3 && memcmp(method.data, "GET", 3) == 0
-    let isPost = method.len == 4 && memcmp(method.data, "POST", 4) == 0
-
-    if isGet {
+    if method.len == 3 && memcmp(method.data, "GET", 3) == 0 {
         pthread_mutex_lock(&stateLock)
         // Properly wrap each stored string in JSON quotes
         let responseBody = "[\(dataStore.joined(separator: ", "))]\n"
@@ -39,7 +26,7 @@ func handleRequest(
         return
     }
 
-    if isPost {
+    if method.len == 4 && memcmp(method.data, "POST", 4) == 0 {
         guard let rawData = body.data, body.len > 0 else {
             server_send_text(req, 400, "Missing Body\n")
             return
@@ -49,6 +36,7 @@ func handleRequest(
         let bodyBuffer = UnsafeBufferPointer(start: bodyPtr, count: body.len)
         let bodyStr = Swift.String(decoding: bodyBuffer, as: UTF8.self)
 
+        // NOTE: I could use my cutil's stack BUT swift doesn't support C Macros very well
         pthread_mutex_lock(&stateLock)
         // Store escaped and quoted JSON string representation
         dataStore.append("\"\(bodyStr)\"")
