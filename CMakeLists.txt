@@ -9,6 +9,12 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 find_package(OpenSSL REQUIRED)
 add_subdirectory(lib/cutil EXCLUDE_FROM_ALL)
 
+get_target_property(CUTIL_SOURCES cutil SOURCES)
+set(CUTIL_ABS_SOURCES "")
+foreach(src IN LISTS CUTIL_SOURCES)
+    list(APPEND CUTIL_ABS_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/lib/cutil/${src}")
+endforeach()
+
 # Resolve cutil's generated include directory and generate module.modulemap in the build folder
 set(CUTIL_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/lib/cutil/include")
 configure_file(
@@ -20,6 +26,7 @@ configure_file(
 add_executable(${TARGET_NAME}
     src/main.swift
     src/server.c
+    ${CUTIL_ABS_SOURCES}
 )
 
 # Ensure cutil generates cutil.h before SelfAuth compiles Swift modules
@@ -37,6 +44,13 @@ set(SWIFTFLAGS
 set(LLDFLAGS
     -static-stdlib
     -use-ld=lld
+    "SHELL:-Xlinker -l_FoundationCollections"
+    "SHELL:-Xlinker -lCoreFoundation"
+    "SHELL:-Xlinker -lFoundationInternationalization"
+    "SHELL:-Xlinker -l_FoundationICU"
+    "SHELL:-Xlinker -l_FoundationCShims"
+    "SHELL:-Xlinker -lswiftSynchronization"
+    "SHELL:-Xlinker -lswift_RegexParser"
 )
 
 string(TOUPPER "${CMAKE_BUILD_TYPE}" UPPER_BUILD_TYPE)
@@ -66,7 +80,6 @@ target_link_options(${TARGET_NAME} PRIVATE ${LLDFLAGS})
 target_link_libraries(${TARGET_NAME} PRIVATE 
     OpenSSL::SSL
     OpenSSL::Crypto
-    cutil
 )
 
 # Point Swift exclusively to src/ and cutil's generated include dir,

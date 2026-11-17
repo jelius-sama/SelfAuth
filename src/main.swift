@@ -1,8 +1,10 @@
 import Cutil
-import Glibc
+import Dispatch
+import Foundation
 import Server
 
-private var stateLock = pthread_mutex_t()
+// Replace NSLock and pthread_mutex with GCD for NS-free synchronization
+private let stateQueue = DispatchQueue(label: "dev.jelius.selfauth.state")
 private var dataStore: [Swift.String] = []
 
 func handleRequest(
@@ -10,11 +12,11 @@ func handleRequest(
 ) {
     guard let req = req else { return }
 
+    // Use Foundation Data for path decoding
     let pathStr: Swift.String
-    if let data = path.data, path.len > 0 {
-        let ptr = UnsafeRawPointer(data).bindMemory(to: UInt8.self, capacity: path.len)
-        let buffer = UnsafeBufferPointer(start: ptr, count: path.len)
-        pathStr = Swift.String(decoding: buffer, as: UTF8.self)
+    if let dataPtr = path.data, path.len > 0 {
+        let pathData = Data(bytes: dataPtr, count: path.len)
+        pathStr = Swift.String(data: pathData, encoding: .utf8) ?? ""
     } else {
         pathStr = ""
     }
@@ -24,14 +26,23 @@ func handleRequest(
         return
     }
 
-    let isGet = method.len == 3 && memcmp(method.data, "GET", 3) == 0
-    let isPost = method.len == 4 && memcmp(method.data, "POST", 4) == 0
+    // Decode method using Foundation Data
+    let methodStr: Swift.String
+    if let methodPtr = method.data, method.len > 0 {
+        let methodData = Data(bytes: methodPtr, count: method.len)
+        methodStr = Swift.String(data: methodData, encoding: .utf8) ?? ""
+    } else {
+        methodStr = ""
+    }
+
+    let isGet = methodStr == "GET"
+    let isPost = methodStr == "POST"
 
     if isGet {
-        pthread_mutex_lock(&stateLock)
-        // Properly wrap each stored string in JSON quotes
-        let responseBody = "[\(dataStore.joined(separator: ", "))]\n"
-        pthread_mutex_unlock(&stateLock)
+        // Synchronous read using GCD
+        let responseBody = stateQueue.sync {
+            return "[\(dataStore.joined(separator: ", "))]\n"
+        }
 
         responseBody.withCString { ptr in
             server_send_json(req, 200, ptr, responseBody.utf8.count)
@@ -45,14 +56,14 @@ func handleRequest(
             return
         }
 
-        let bodyPtr = UnsafeRawPointer(rawData).bindMemory(to: UInt8.self, capacity: body.len)
-        let bodyBuffer = UnsafeBufferPointer(start: bodyPtr, count: body.len)
-        let bodyStr = Swift.String(decoding: bodyBuffer, as: UTF8.self)
+        // Use Foundation Data for body decoding
+        let bodyData = Data(bytes: rawData, count: body.len)
+        let bodyStr = Swift.String(data: bodyData, encoding: .utf8) ?? ""
 
-        pthread_mutex_lock(&stateLock)
-        // Store escaped and quoted JSON string representation
-        dataStore.append("\"\(bodyStr)\"")
-        pthread_mutex_unlock(&stateLock)
+        // Synchronous write using GCD
+        stateQueue.sync {
+            dataStore.append("\"\(bodyStr)\"")
+        }
 
         server_send_text(req, 201, "Stored successfully!\n")
         return
@@ -63,8 +74,7 @@ func handleRequest(
 
 @_cdecl("main")
 func main() -> Int {
-    pthread_mutex_init(&stateLock, nil)
-    print("facil.io Foundation-Free Server listening on http://localhost:8080/")
+    print("facil.io Foundation Server listening on http://localhost:8080/")
     server_start("8080", handleRequest)
     return 0
 }
