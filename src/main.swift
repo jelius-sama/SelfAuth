@@ -5,12 +5,10 @@ import Server
 private var stateLock = pthread_mutex_t()
 private var dataStore: Array<Swift.String> = []
 
-func handleRequest(
-    req: OpaquePointer?, method: String, path: String, body: String
-) {
+func handleRequest(req: Optional<OpaquePointer>, method: String, path: String, body: String) {
     guard let req = req else { return }
     guard memcmp(path.data, "/", 1) == 0 else {
-        server_send_text(req, 404, "Not Found\n")
+        Server.text(req, 404, "Not Found\n")
         return
     }
 
@@ -21,14 +19,14 @@ func handleRequest(
         pthread_mutex_unlock(&stateLock)
 
         responseBody.withCString { ptr in
-            server_send_json(req, 200, ptr, responseBody.utf8.count)
+            Server.json(req, 200, ptr, responseBody.utf8.count)
         }
         return
     }
 
     if method.len == 4 && memcmp(method.data, "POST", 4) == 0 {
         guard let rawData = body.data, body.len > 0 else {
-            server_send_text(req, 400, "Missing Body\n")
+            Server.text(req, 400, "Missing Body\n")
             return
         }
 
@@ -42,17 +40,17 @@ func handleRequest(
         dataStore.append("\"\(bodyStr)\"")
         pthread_mutex_unlock(&stateLock)
 
-        server_send_text(req, 201, "Stored successfully!\n")
+        Server.text(req, 201, "Stored successfully!\n")
         return
     }
 
-    server_send_text(req, 405, "Method Not Allowed\n")
+    Server.text(req, 405, "Method Not Allowed\n")
 }
 
 @_cdecl("main")
 func main() -> Int {
     pthread_mutex_init(&stateLock, nil)
-    print("facil.io Foundation-Free Server listening on http://localhost:8080/")
-    server_start("8080", handleRequest)
+    Server.start("0.0.0.0", 8080, handleRequest)
+
     return 0
 }

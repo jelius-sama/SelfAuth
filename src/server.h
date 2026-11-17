@@ -8,11 +8,13 @@
 typedef struct HttpRequest HttpRequest;
 
 // The Swift callback signature
-typedef void (*HttpRouteHandler)(HttpRequest *req, String method, String path,
-                                 String body);
+typedef void (*HttpRouteHandler)(HttpRequest *, String, String, String);
 
 // C APIs exposed to Swift
-void server_start(const char *port, HttpRouteHandler handler);
-void server_send_json(HttpRequest *req, uint16_t status, const void *data,
-                      size_t len);
-void server_send_text(HttpRequest *req, uint16_t status, const char *text);
+typedef struct {
+    void (*start)(const char *, const uint16_t, HttpRouteHandler);
+    void (*json)(HttpRequest *, uint16_t, const void *, size_t);
+    void (*text)(HttpRequest *, uint16_t, const char *);
+} server_namespace;
+
+extern server_namespace Server;
