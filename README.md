@@ -30,6 +30,16 @@ The core token validation logic, session stores, and downstream service integrat
 ## Build & Development
 
 ```bash
+# Install dependencies
+dnf install glibc-devel \
+        swift-lang \
+        clang \
+        cmake \
+        ninja \
+        openssl-devel
+```
+
+```bash
 # Configure the build directory with CMake
 cmake -B build -DCMAKE_BUILD_TYPE=Debug -G Ninja
 

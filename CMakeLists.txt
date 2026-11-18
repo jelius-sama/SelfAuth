@@ -27,6 +27,7 @@ add_executable(${TARGET_NAME}
     src/main.swift
     src/server.c
     src/router.swift
+    src/shim.swift
     src/handler/test/test.swift
     src/handler/handler.swift
     ${CUTIL_ABS_SOURCES}
@@ -39,7 +40,8 @@ target_include_directories(${TARGET_NAME} SYSTEM PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/fio
 )
 
-target_include_directories(${TARGET_NAME} PRIVATE
+target_include_directories(${TARGET_NAME} BEFORE PRIVATE
+    "$<$<COMPILE_LANGUAGE:C>:${CUTIL_INCLUDE_DIR}>"
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 

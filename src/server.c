@@ -36,7 +36,8 @@ static inline void server_start(const char *host, const uint16_t port,
                                 HttpRouteHandler handler) {
     app_handler = handler;
 
-    String binding = string.sprint("http://%s:%u", host, port);
+    String binding = string.sprint("http://%s:%u%c", host, port, '\0');
+    binding.len--;
 
     fio_http_listen(binding.data, .on_http = on_http_request);
     fio_io_start(0);

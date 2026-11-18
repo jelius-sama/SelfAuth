@@ -1,7 +1,17 @@
+// Should I rename this file to shim.h instead?
+
 #pragma once
 #include "cutil.h"
 #include <stddef.h>
 #include <stdint.h>
+
+// A compiler bug on version 6.3.2 makes it not possible to use `string.vsprint`
+// from swift side, we use `cutil_vsprint_bridge` as a temporary workaround
+// against that, it works in latest version 6.4.2 so this workaround will be
+// removed in the future
+static inline String cutil_vsprint_bridge(const char *fmt, va_list args) {
+    return string.vsprint(fmt, args);
+}
 
 // Forward-declare an opaque struct.
 // Swift natively bridges this to `OpaquePointer`.
