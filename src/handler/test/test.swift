@@ -1,6 +1,7 @@
 import Cutil
 import Glibc
 import Server
+import TestHandler
 
 private var stateLock = pthread_mutex_t()
 private var dataStore: Array<Swift.String> = []
@@ -9,10 +10,12 @@ func initTestHandler() {
     pthread_mutex_init(&stateLock, nil)
 }
 
-func testHandlerGet(r: Request)
+func testHandlerGet(r: Optional<UnsafeMutableRawPointer>)
     -> Result
 {
-    guard let req = r.Context else {
+    guard let req = r?.assumingMemoryBound(to: Request.self).pointee,
+        let ctx = req.Context
+    else {
         return result.err("empty request pointer received")
     }
 
@@ -22,24 +25,26 @@ func testHandlerGet(r: Request)
     pthread_mutex_unlock(&stateLock)
 
     responseBody.withCString { ptr in
-        Server.json(req, 200, ptr, responseBody.utf8.count)
+        Server.json(ctx, 200, ptr, responseBody.utf8.count)
     }
     return result.ok_ptr(nil)
 }
 
-func testHandlerPost(r: Request)
+func testHandlerPost(r: Optional<UnsafeMutableRawPointer>)
     -> Result
 {
-    guard let req = r.Context else {
+    guard let req = r?.assumingMemoryBound(to: Request.self).pointee,
+        let ctx = req.Context
+    else {
         return result.err("empty request pointer received")
     }
-    guard let rawData = r.Body.data, r.Body.len > 0 else {
-        Server.text(req, 400, "Missing Body\n")
+    guard let rawData = req.Body.data, req.Body.len > 0 else {
+        Server.text(ctx, 400, "Missing Body\n")
         return result.ok_ptr(nil)
     }
 
-    let bodyPtr = UnsafeRawPointer(rawData).bindMemory(to: UInt8.self, capacity: r.Body.len)
-    let bodyBuffer = UnsafeBufferPointer(start: bodyPtr, count: r.Body.len)
+    let bodyPtr = UnsafeRawPointer(rawData).bindMemory(to: UInt8.self, capacity: req.Body.len)
+    let bodyBuffer = UnsafeBufferPointer(start: bodyPtr, count: req.Body.len)
     let bodyStr = Swift.String(decoding: bodyBuffer, as: UTF8.self)
 
     // NOTE: I could use my cutil's stack BUT swift doesn't support C Macros very well
@@ -48,6 +53,11 @@ func testHandlerPost(r: Request)
     dataStore.append("\"\(bodyStr)\"")
     pthread_mutex_unlock(&stateLock)
 
-    Server.text(req, 201, "Stored successfully!\n")
+    Server.text(ctx, 201, "Stored successfully!\n")
     return result.ok_ptr(nil)
 }
+
+let TestHandler = test_handler_namespace(
+    get: testHandlerGet,
+    post: testHandlerPost,
+)

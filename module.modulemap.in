@@ -9,6 +9,11 @@ module Cutil {
 }
 
 module Handler {
-    header "@CMAKE_CURRENT_SOURCE_DIR@/src/handler.h"
+    header "@CMAKE_CURRENT_SOURCE_DIR@/src/handler/handler.h"
+    export *
+}
+
+module TestHandler {
+    header "@CMAKE_CURRENT_SOURCE_DIR@/src/handler/test/test.h"
     export *
 }

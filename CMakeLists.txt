@@ -27,7 +27,7 @@ add_executable(${TARGET_NAME}
     src/main.swift
     src/server.c
     src/router.swift
-    src/handler/test.swift
+    src/handler/test/test.swift
     src/handler/handler.swift
     ${CUTIL_ABS_SOURCES}
 )
@@ -35,8 +35,11 @@ add_executable(${TARGET_NAME}
 # Ensure cutil generates cutil.h before SelfAuth compiles Swift modules
 add_dependencies(${TARGET_NAME} cutil)
 
-target_include_directories(${TARGET_NAME} PRIVATE
+target_include_directories(${TARGET_NAME} SYSTEM PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/fio
+)
+
+target_include_directories(${TARGET_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
@@ -115,3 +118,19 @@ file(GENERATE
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/compile_flags.txt"
     CONTENT "${LSP_FLAGS_CONTENT}\n${SWIFT_SOURCES_JOINED}\n"
 )
+
+# clangd reports error if it parses swiftc flags. Since CMake doesn't let us disable
+# JSON generation for specific files in a mixed target, we scrub them out via jq.
+find_program(JQ_BIN jq)
+if(JQ_BIN)
+    add_custom_target(SanitizeLSP ALL
+        COMMAND ${JQ_BIN} "map(select(.file | endswith(\".swift\") | not))" compile_commands.json > cc_clean.json
+        COMMAND mv cc_clean.json compile_commands.json
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+        COMMENT "Scrubbing Swift entries from compile_commands.json for clangd..."
+        VERBATIM
+    )
+    add_dependencies(${TARGET_NAME} SanitizeLSP)
+else()
+    message(WARNING "jq is required to sanitize compile_commands.json for clangd.")
+endif()

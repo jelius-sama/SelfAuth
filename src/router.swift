@@ -1,6 +1,7 @@
 import Cutil
 import Glibc
 import Server
+import TestHandler
 
 extension String: @retroactive Hashable {
     public static func == (lhs: String, rhs: String) -> Bool {
@@ -47,22 +48,22 @@ enum Method: Int {
     }
 }
 
-struct Request {
+public struct Request {
     let Context: Optional<OpaquePointer>
     let Path: String
     let Method: Method
     let Body: String
 }
 
-let HandleRegistry: Dictionary<Handle, (Request) -> Result> = [
+let HandleRegistry: Dictionary<Handle, (Optional<UnsafeMutableRawPointer>) -> Result> = [
     Handle(
         Path: string.new("/"),
         Method: string.new("GET")
-    ): testHandlerGet,
+    ): TestHandler.get,
     Handle(
         Path: string.new("/"),
         Method: string.new("POST")
-    ): testHandlerPost,
+    ): TestHandler.post,
 ]
 
 // TODO: Handle dynamic path resolution
@@ -74,13 +75,13 @@ func Route(req: Optional<OpaquePointer>, method: String, path: String, body: Str
 
     if let handler = HandleRegistry[currentHandle] {
         let currentMethod = Method.from(x: currentHandle.Method)
-        var handlerResult = handler(
-            Request(
-                Context: req,
-                Path: currentHandle.Path,
-                Method: currentMethod,
-                Body: body
-            ))
+        var r = Request(
+            Context: req,
+            Path: currentHandle.Path,
+            Method: currentMethod,
+            Body: body
+        )
+        var handlerResult = handler(&r)
 
         if result.is_err(&handlerResult) {
             print(handlerResult.error)
