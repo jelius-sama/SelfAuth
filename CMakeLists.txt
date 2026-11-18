@@ -28,6 +28,7 @@ add_executable(${TARGET_NAME}
     src/server.c
     src/router.swift
     src/handler/test.swift
+    src/handler/handler.swift
     ${CUTIL_ABS_SOURCES}
 )
 
@@ -86,7 +87,11 @@ target_compile_options(${TARGET_NAME} PRIVATE
     "$<$<COMPILE_LANGUAGE:Swift>:-index-store-path;${CMAKE_CURRENT_BINARY_DIR}/.index>"
 )
 
+# Filter all Swift sources from the target
 set(SWIFT_SOURCES "$<FILTER:$<TARGET_PROPERTY:${TARGET_NAME},SOURCES>,INCLUDE,\\.swift$>")
+
+# Join the list of Swift files with newlines so they format correctly in compile_flags.txt
+set(SWIFT_SOURCES_JOINED "$<JOIN:${SWIFT_SOURCES},\n>")
 
 # for autocomplete and LSP service
 set(LSP_FLAGS_LIST
@@ -102,12 +107,11 @@ set(LSP_FLAGS_LIST
     "-I${CUTIL_INCLUDE_DIR}"
     "-Xcc"
     "-fmodule-map-file=${CMAKE_CURRENT_BINARY_DIR}/module.modulemap"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/main.swift"
 )
 
 string(JOIN "\n" LSP_FLAGS_CONTENT ${LSP_FLAGS_LIST})
 
 file(GENERATE
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/compile_flags.txt"
-    CONTENT "${LSP_FLAGS_CONTENT}\n"
+    CONTENT "${LSP_FLAGS_CONTENT}\n${SWIFT_SOURCES_JOINED}\n"
 )

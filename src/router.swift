@@ -2,7 +2,7 @@ import Cutil
 import Glibc
 import Server
 
-extension String: Hashable {
+extension String: @retroactive Hashable {
     public static func == (lhs: String, rhs: String) -> Bool {
         withUnsafePointer(to: lhs) { lhsPtr in
             withUnsafePointer(to: rhs) { rhsPtr in

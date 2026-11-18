@@ -5,6 +5,10 @@ import Server
 private var stateLock = pthread_mutex_t()
 private var dataStore: Array<Swift.String> = []
 
+func initTestHandler() {
+    pthread_mutex_init(&stateLock, nil)
+}
+
 func testHandlerGet(r: Request)
     -> Result
 {

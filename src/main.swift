@@ -1,6 +1,7 @@
 import Cutil
 import Glibc
 import Server
+import Handler
 
 func handleRequest(req: Optional<OpaquePointer>, method: String, path: String, body: String) {
     var routingResult = Route(req: req, method: method, path: path, body: body)
@@ -17,7 +18,7 @@ func handleRequest(req: Optional<OpaquePointer>, method: String, path: String, b
 
 @_cdecl("main")
 func main() -> Int {
-    // pthread_mutex_init(&stateLock, nil)
+    Handler.initialize()
     Server.start("0.0.0.0", 8080, handleRequest)
 
     return 0
