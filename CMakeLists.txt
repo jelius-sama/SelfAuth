@@ -26,6 +26,8 @@ configure_file(
 add_executable(${TARGET_NAME}
     src/main.swift
     src/server.c
+    src/router.swift
+    src/handler/test.swift
     ${CUTIL_ABS_SOURCES}
 )
 
