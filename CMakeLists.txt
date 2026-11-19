@@ -27,6 +27,7 @@ add_executable(${TARGET_NAME}
     src/main.swift
     src/server.c
     src/router.swift
+    src/parser.c
     src/shim.swift
     src/handler/test/test.swift
     src/handler/handler.swift
