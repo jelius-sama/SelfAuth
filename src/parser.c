@@ -1,6 +1,13 @@
 #include "cutil.h"
-#include <cutil.h>
+#include "shim.h"
 #include <stddef.h>
+
+const PathParamNamespace PathParam = {
+    .create = path_param_create,
+    .insert = path_param_insert,
+    .destroy = path_param_destroy,
+    .get = path_param_get,
+};
 
 Result parse_dynamic_path(String dynamic_p, String static_p) {
     string.trim(&static_p);
@@ -16,7 +23,8 @@ Result parse_dynamic_path(String dynamic_p, String static_p) {
     CUTIL_RESULT_TRY_PTR(static_p_stack, split_r); // TODO: Handle error
     result.destroy(&split_r);
 
-    // TODO: Track indices of dynamic path value with respective key
+    void *path_param = PathParam.create();
+
     String path_builder = string.new("/");
     for (size_t i = 0; i < stack.len(dynamic_p_stack); i++) {
         if (string.has_prefix(&dynamic_p_stack[i], "{",
@@ -31,6 +39,14 @@ Result parse_dynamic_path(String dynamic_p, String static_p) {
                 string.destroy(&temp);
                 temp = string.sprint("%S/%S", path_builder, static_p_stack[i]);
             }
+
+            String key = string.new("{");
+            string.cut_prefix(&dynamic_p_stack[i], &key,
+                              CUTIL_STRF_CONSUME | CUTIL_STRF_PRESERVE_SOURCE);
+            string.cut_suffix(&key, "}", CUTIL_STRF_CSTR);
+            PathParam.insert(path_param, key,
+                             string.sprint("%S", static_p_stack[i]));
+
             string.destroy(&path_builder);
             path_builder = temp;
         } else {
@@ -57,8 +73,10 @@ Result parse_dynamic_path(String dynamic_p, String static_p) {
     stack.free(static_p_stack);
 
     if (string.equals(&static_p, &path_builder)) {
-        return result.ok_str(path_builder);
+        string.destroy(&path_builder);
+        return result.ok_ptr(path_param);
     } else {
+        PathParam.destroy(path_param);
         string.destroy(&path_builder);
         return result.err("path pattern does not match");
     }

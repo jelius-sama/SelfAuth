@@ -1,5 +1,5 @@
 import Cutil
-import Server
+import Shim
 
 extension String: @retroactive Hashable {
     public static func == (lhs: String, rhs: String) -> Bool {
@@ -16,6 +16,14 @@ extension String: @retroactive Hashable {
             let buffer = UnsafeRawBufferPointer(start: data, count: Int(self.len))
             hasher.combine(bytes: buffer)
         }
+    }
+
+    static func into(_ str: String) -> Swift.String {
+        guard let data = str.data, str.len > 0 else {
+            return ""
+        }
+        let buffer = UnsafeRawBufferPointer(start: data, count: Int(str.len))
+        return Swift.String(decoding: buffer, as: UTF8.self)
     }
 }
 

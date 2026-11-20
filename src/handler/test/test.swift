@@ -1,6 +1,6 @@
 import Cutil
 import Glibc
-import Server
+import Shim
 import TestHandler
 
 private var stateLock = pthread_mutex_t()
@@ -17,6 +17,18 @@ func testHandlerGet(r: Optional<UnsafeMutableRawPointer>)
         let ctx = req.Context
     else {
         return result.err("empty request pointer received")
+    }
+
+    if let params = req.Params {
+        for (key, value) in params.hashmap {
+            string.print("Key: %S, Value: %S\n", key, value)
+        }
+    }
+
+    if let params = req.Params {
+        string.print(
+            "dynamic path value = '%S'\n",
+            PathParam.get(Unmanaged.passUnretained(params).toOpaque(), "test"))
     }
 
     pthread_mutex_lock(&stateLock)

@@ -1,6 +1,6 @@
-// Should I rename this file to shim.h instead?
+#ifndef SHIM_H_
+#define SHIM_H_
 
-#pragma once
 #include "cutil.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -25,6 +25,22 @@ typedef struct {
     void (*start)(const char *, const uint16_t, HttpRouteHandler);
     void (*json)(HttpRequest *, uint16_t, const void *, size_t);
     void (*text)(HttpRequest *, uint16_t, const char *);
-} server_namespace;
+} ServerNamespace;
 
-extern server_namespace Server;
+typedef struct {
+    void *(*create)(void);
+    void (*insert)(void *, String, String);
+    void (*destroy)(void *);
+    String (*get)(void *, const char *);
+} PathParamNamespace;
+
+const extern ServerNamespace Server;
+
+void *path_param_create(void);
+void path_param_insert(void *, String, String);
+String path_param_get(void *, const char *);
+void path_param_destroy(void *);
+
+extern const PathParamNamespace PathParam;
+
+#endif // SHIM_H_

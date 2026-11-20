@@ -1,6 +1,6 @@
 #define FIO_HTTP
 #include "fio-stl.h"
-#include "server.h"
+#include "shim.h"
 #include <stdlib.h>
 #include <unistd.h>
 
@@ -69,7 +69,7 @@ static inline void server_send_text(HttpRequest *req, uint16_t status,
                    .dealloc = free);
 }
 
-server_namespace Server = {
+const ServerNamespace Server = {
     .start = server_start,
     .json = server_send_json,
     .text = server_send_text,

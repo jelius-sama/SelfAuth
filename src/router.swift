@@ -1,6 +1,6 @@
 import Cutil
 import Glibc
-import Server
+import Shim
 import TestHandler
 
 @_silgen_name("parse_dynamic_path")
@@ -36,6 +36,7 @@ struct Request {
     let Path: String
     let Method: Method
     let Body: String
+    let Params: Optional<PathParamBox>
 }
 
 let HandleRegistry:
@@ -59,6 +60,60 @@ let DynamicHandleRegistry: Array<DynamicRouteHandle> = [
         ])
 ]
 
+public final class PathParamBox {
+    var hashmap: Dictionary<String, String> = [:]
+}
+
+@_cdecl("path_param_create")
+public func createPathParam() -> Optional<UnsafeMutableRawPointer> {
+    let box = PathParamBox()
+    return Unmanaged.passRetained(box).toOpaque()
+}
+
+@_cdecl("path_param_insert")
+public func insertPathParam(
+    ctx: Optional<UnsafeMutableRawPointer>,
+    key: String,
+    value: String
+) {
+    guard let ctx = ctx else { return }
+
+    let box = Unmanaged<PathParamBox>.fromOpaque(ctx).takeUnretainedValue()
+    box.hashmap[key] = value
+}
+
+@_cdecl("path_param_get")
+public func getPathParam(
+    ctx: Optional<UnsafeMutableRawPointer>,
+    key: UnsafePointer<CChar>,
+) -> String {
+    guard let ctx = ctx else { return String(data: nil, len: 0) }
+
+    let box = Unmanaged<PathParamBox>.fromOpaque(ctx).takeUnretainedValue()
+    var k = string.new(key)
+    if let val = box.hashmap[k] {
+        string.destroy(&k)
+        return val
+    } else {
+        string.destroy(&k)
+        return String(data: nil, len: 0)
+    }
+}
+
+@_cdecl("path_param_destroy")
+public func destroyPathParam(ctx: Optional<UnsafeMutableRawPointer>) {
+    guard let ctx = ctx else { return }
+    let box = Unmanaged<PathParamBox>.fromOpaque(ctx).takeRetainedValue()
+
+    for (key, value) in box.hashmap {
+        var (k, v) = (key, value)
+        string.destroy(&k)
+        string.destroy(&v)
+    }
+
+    Unmanaged<PathParamBox>.fromOpaque(ctx).release()
+}
+
 func Route(req: Optional<OpaquePointer>, method: String, path: String, body: String) -> Result {
     let currentMethod = Method.from(x: method)
 
@@ -68,9 +123,12 @@ func Route(req: Optional<OpaquePointer>, method: String, path: String, body: Str
                 Context: req,
                 Path: path,
                 Method: currentMethod,
-                Body: body
+                Body: body,
+                Params: nil
             )
-            var handlerResult = handler(&r)
+            var handlerResult = withUnsafeMutablePointer(to: &r) { ptr in
+                handler(UnsafeMutableRawPointer(ptr))
+            }
 
             if result.is_err(&handlerResult) {
                 string.print("%S\n", handlerResult.error)
@@ -92,16 +150,28 @@ func Route(req: Optional<OpaquePointer>, method: String, path: String, body: Str
             continue
         }
 
+        let temp = result.unwrap_ptr(&parsing_r)
+        let box = Unmanaged<PathParamBox>.fromOpaque(temp!).takeRetainedValue()
+
         var r = Request(
             Context: req,
-            Path: result.unwrap_str(&parsing_r),  // TODO: We need to get the path parameters rather than a full path which we already have
+            Path: path,
             Method: currentMethod,
-            Body: body
+            Body: body,
+            Params: box
         )
         result.destroy(&parsing_r)
 
         if let handler = handle.Method[currentMethod] {
-            var handlerResult = handler(&r)
+            var handlerResult = withUnsafeMutablePointer(to: &r) { ptr in
+                handler(UnsafeMutableRawPointer(ptr))
+            }
+
+            for (key, value) in box.hashmap {
+                var (k, v) = (key, value)
+                string.destroy(&k)
+                string.destroy(&v)
+            }
 
             if result.is_err(&handlerResult) {
                 string.print("%S\n", handlerResult.error)

@@ -1,5 +1,5 @@
-module Server {
-    header "@CMAKE_CURRENT_SOURCE_DIR@/src/server.h"
+module Shim {
+    header "@CMAKE_CURRENT_SOURCE_DIR@/src/shim.h"
     export *
 }
 

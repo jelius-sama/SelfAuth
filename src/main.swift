@@ -1,6 +1,6 @@
 import Cutil
 import Glibc
-import Server
+import Shim
 import Handler
 
 func handleRequest(req: Optional<OpaquePointer>, method: String, path: String, body: String) {
