@@ -27,6 +27,8 @@ typedef struct {
     void (*text)(HttpRequest *, uint16_t, const char *);
 } ServerNamespace;
 
+Result parse_dynamic_path(String, String);
+
 typedef struct {
     void *(*create)(void);
     void (*insert)(void *, String, String);

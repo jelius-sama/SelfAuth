@@ -3,13 +3,11 @@ import Glibc
 import Shim
 import TestHandler
 
-@_silgen_name("parse_dynamic_path")
-func parse_dynamic_path(_ dynamic_p: String, _ static_p: String) -> Result
-
 enum Method: Int {
-    // add more http methods
+    // TODO: add more http methods
     case GET, POST, DELETE, UPDATE, QUERY, UNKNOWN
 
+    // TODO: Complete it
     static func from(x: String) -> Method {
         repeat {
             var temp: String = string.new("GET")
@@ -39,26 +37,10 @@ struct Request {
     let Params: Optional<PathParamBox>
 }
 
-let HandleRegistry:
-    Dictionary<String, Dictionary<Method, (Optional<UnsafeMutableRawPointer>) -> Result>> = [
-        string.new("/"): [
-            Method.GET: TestHandler.get,
-            Method.POST: TestHandler.post,
-        ]
-    ]
-
 struct DynamicRouteHandle {
     var Path: String
     let Method: Dictionary<Method, (Optional<UnsafeMutableRawPointer>) -> Result>
 }
-
-let DynamicHandleRegistry: Array<DynamicRouteHandle> = [
-    DynamicRouteHandle(
-        Path: string.new("/api/{test}/hello"),
-        Method: [
-            Method.GET: TestHandler.get
-        ])
-]
 
 public final class PathParamBox {
     var hashmap: Dictionary<String, String> = [:]
