@@ -17,3 +17,8 @@ module TestHandler {
     header "@CMAKE_CURRENT_SOURCE_DIR@/src/handler/test/test.h"
     export *
 }
+
+module Web {
+    header "@CMAKE_CURRENT_SOURCE_DIR@/lib/web/bundler.h"
+    export *
+}

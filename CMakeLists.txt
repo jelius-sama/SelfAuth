@@ -9,6 +9,12 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 find_package(OpenSSL REQUIRED)
 add_subdirectory(lib/cutil EXCLUDE_FROM_ALL)
 
+find_program(RUSTC_EXECUTABLE rustc REQUIRED)
+
+set(WEB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib/web")
+set(BUNDLER_RS "${WEB_DIR}/bundler.rs")
+set(BUNDLER_LIB "${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_STATIC_LIBRARY_PREFIX}web_bundler${CMAKE_STATIC_LIBRARY_SUFFIX}")
+
 get_target_property(CUTIL_SOURCES cutil SOURCES)
 set(CUTIL_ABS_SOURCES "")
 foreach(src IN LISTS CUTIL_SOURCES)
@@ -22,6 +28,31 @@ configure_file(
     "${CMAKE_CURRENT_BINARY_DIR}/module.modulemap"
     @ONLY
 )
+
+add_custom_command(
+    OUTPUT "${BUNDLER_LIB}"
+    COMMAND "${RUSTC_EXECUTABLE}"
+        --crate-type=staticlib
+        --crate-name=web_bundler
+        -C panic=abort
+        -O
+        "${BUNDLER_RS}"
+        -o "${BUNDLER_LIB}"
+    DEPENDS
+        "${BUNDLER_RS}"
+        "${WEB_DIR}/index.html"
+    COMMENT "Compiling Rust web bundler"
+    VERBATIM
+)
+
+add_custom_target(web_bundler_build DEPENDS "${BUNDLER_LIB}")
+
+add_library(web_bundler STATIC IMPORTED GLOBAL)
+set_target_properties(web_bundler PROPERTIES
+    IMPORTED_LOCATION "${BUNDLER_LIB}"
+    INTERFACE_INCLUDE_DIRECTORIES "${WEB_DIR}"
+)
+add_dependencies(web_bundler web_bundler_build)
 
 add_executable(${TARGET_NAME}
     src/main.swift
@@ -80,9 +111,10 @@ target_compile_options(${TARGET_NAME} PRIVATE
 
 target_link_options(${TARGET_NAME} PRIVATE ${LLDFLAGS})
 
-target_link_libraries(${TARGET_NAME} PRIVATE 
+target_link_libraries(${TARGET_NAME} PRIVATE
     OpenSSL::SSL
     OpenSSL::Crypto
+    web_bundler
 )
 
 # Point Swift exclusively to src/ and cutil's generated include dir,
