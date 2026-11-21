@@ -162,12 +162,6 @@ func Route(req: Optional<OpaquePointer>, method: String, path: String, body: Str
                 handler(UnsafeMutableRawPointer(ptr))
             }
 
-            for (key, value) in box.hashmap {
-                var (k, v) = (key, value)
-                string.destroy(&k)
-                string.destroy(&v)
-            }
-
             if result.is_err(&handlerResult) {
                 string.print("%S\n", handlerResult.error)
                 string.destroy(&handlerResult.error)

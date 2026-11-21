@@ -28,10 +28,7 @@ static bool is_param_segment(const String *seg) {
                              CUTIL_STRF_CSTR | CUTIL_STRF_PRESERVE_SOURCE);
 }
 
-Result parse_dynamic_path(String dynamic_p, String static_p) {
-    string.trim(&static_p);
-    string.trim(&dynamic_p);
-
+Result parse_dynamic_path(const String dynamic_p, const String static_p) {
     String *dynamic_p_stack = NULL;
     String *static_p_stack = NULL;
 
