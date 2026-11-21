@@ -40,7 +40,7 @@ add_custom_command(
         -o "${BUNDLER_LIB}"
     DEPENDS
         "${BUNDLER_RS}"
-        "${WEB_DIR}/index.html"
+        "${WEB_DIR}"
     COMMENT "Compiling Rust web bundler"
     VERBATIM
 )
@@ -62,6 +62,7 @@ add_executable(${TARGET_NAME}
     src/parser.c
     src/shim.swift
     src/handler/test/test.swift
+    src/handler/web/web.swift
     src/handler/handler.swift
     ${CUTIL_ABS_SOURCES}
 )

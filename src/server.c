@@ -44,33 +44,56 @@ static inline void server_start(const char *host, const uint16_t port,
     string.destroy(&binding);
 }
 
-static inline void server_send_json(HttpRequest *req, uint16_t status,
-                                    const void *data, size_t len) {
+static inline void server_send_data(HttpRequest *req, uint16_t status,
+                                    const char *content_type, const void *data,
+                                    size_t len) {
     fio_http_s *fio_req = (fio_http_s *)req;
     fio_http_status_set(fio_req, status);
+    fio_http_response_header_set(fio_req, FIO_STR_INFO1("content-type"),
+                                 FIO_STR_INFO1(content_type));
 
-    void *copy = malloc(len);
-    memcpy(copy, data, len);
+    void *copy = malloc(len ? len : 1);
+    if (!copy)
+        return; /* TODO: Handle allocation failure. */
+
+    if (len)
+        memcpy(copy, data, len);
 
     fio_http_write(fio_req, .buf = copy, .len = len, .finish = 1,
                    .dealloc = free);
 }
 
+static inline void server_send_json(HttpRequest *req, uint16_t status,
+                                    const void *data, size_t len) {
+    server_send_data(req, status, "application/json; charset=utf-8", data, len);
+}
+
 static inline void server_send_text(HttpRequest *req, uint16_t status,
                                     const char *text) {
-    fio_http_s *fio_req = (fio_http_s *)req;
-    fio_http_status_set(fio_req, status);
+    server_send_data(req, status, "text/plain; charset=utf-8", text,
+                     strlen(text));
+}
 
-    size_t len = strlen(text);
-    void *copy = malloc(len);
-    memcpy(copy, text, len);
+static inline void server_send_html(HttpRequest *req, uint16_t status,
+                                    const char *html) {
+    server_send_data(req, status, "text/html; charset=utf-8", html,
+                     strlen(html));
+}
 
-    fio_http_write(fio_req, .buf = copy, .len = len, .finish = 1,
-                   .dealloc = free);
+static inline void server_send_bytes(HttpRequest *req, uint16_t status,
+                                     const void *data, size_t len,
+                                     const char *mime) {
+    if (mime == NULL) {
+        server_send_data(req, status, "application/octet-stream", data, len);
+    } else {
+        server_send_data(req, status, mime, data, len);
+    }
 }
 
 const ServerNamespace Server = {
     .start = server_start,
     .json = server_send_json,
     .text = server_send_text,
+    .bytes = server_send_bytes,
+    .html = server_send_html,
 };

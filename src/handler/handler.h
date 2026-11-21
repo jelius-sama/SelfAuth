@@ -2,13 +2,16 @@
 #define HANDLER_H_
 
 #include "test/test.h"
+#include "web/web.h"
 
 typedef struct {
     void (*initialize)(void);
-    test_handler_namespace test;
-} handler_namespace;
+    TestHandlerNamespace test;
+    WebHandlerNamespace web;
+} HandlerNamespace;
 
-extern handler_namespace Handler;
-extern test_handler_namespace TestHandler;
+extern HandlerNamespace Handler;
+extern TestHandlerNamespace TestHandler;
+extern WebHandlerNamespace WebHandler;
 
 #endif // HANDLER_H_

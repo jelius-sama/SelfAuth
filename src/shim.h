@@ -25,6 +25,8 @@ typedef struct {
     void (*start)(const char *, const uint16_t, HttpRouteHandler);
     void (*json)(HttpRequest *, uint16_t, const void *, size_t);
     void (*text)(HttpRequest *, uint16_t, const char *);
+    void (*bytes)(HttpRequest *, uint16_t, const void *, size_t, const char *);
+    void (*html)(HttpRequest *, uint16_t, const char *);
 } ServerNamespace;
 
 Result parse_dynamic_path(String, String);
@@ -36,7 +38,7 @@ typedef struct {
     String (*get)(void *, const char *);
 } PathParamNamespace;
 
-const extern ServerNamespace Server;
+extern const ServerNamespace Server;
 
 void *path_param_create(void);
 void path_param_insert(void *, String, String);

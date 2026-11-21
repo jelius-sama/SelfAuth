@@ -1,19 +1,17 @@
 import Cutil
 import Glibc
 import Shim
-import TestHandler
+import Handler
 import Web
 
 private var stateLock = pthread_mutex_t()
 private var dataStore: Array<Swift.String> = []
 
-func initTestHandler() {
+private func initTestHandler() {
     pthread_mutex_init(&stateLock, nil)
 }
 
-func testHandlerGet(r: Optional<UnsafeMutableRawPointer>)
-    -> Result
-{
+private func testHandlerGet(r: Optional<UnsafeMutableRawPointer>) -> Result {
     guard let req = r?.assumingMemoryBound(to: Request.self).pointee,
         let ctx = req.Context
     else {
@@ -44,9 +42,7 @@ func testHandlerGet(r: Optional<UnsafeMutableRawPointer>)
     return result.ok_ptr(nil)
 }
 
-func testHandlerPost(r: Optional<UnsafeMutableRawPointer>)
-    -> Result
-{
+private func testHandlerPost(r: Optional<UnsafeMutableRawPointer>) -> Result {
     guard let req = r?.assumingMemoryBound(to: Request.self).pointee,
         let ctx = req.Context
     else {
@@ -71,7 +67,8 @@ func testHandlerPost(r: Optional<UnsafeMutableRawPointer>)
     return result.ok_ptr(nil)
 }
 
-let TestHandler = test_handler_namespace(
+let TestHandler = TestHandlerNamespace(
+    initialize: initTestHandler,
     get: testHandlerGet,
     post: testHandlerPost,
 )

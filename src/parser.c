@@ -1,5 +1,6 @@
 #include "cutil.h"
 #include "shim.h"
+#include <stdbool.h>
 #include <stddef.h>
 
 const PathParamNamespace PathParam = {
@@ -9,75 +10,85 @@ const PathParamNamespace PathParam = {
     .get = path_param_get,
 };
 
+static void destroy_string_stack(String *s) {
+    if (!s) {
+        return;
+    }
+    for (size_t i = 0; i < stack.len(s); i++) {
+        string.destroy(&s[i]);
+    }
+    stack.free(s);
+}
+
+static bool is_param_segment(const String *seg) {
+    return seg->len > 2 &&
+           string.has_prefix(seg, "{",
+                             CUTIL_STRF_CSTR | CUTIL_STRF_PRESERVE_SOURCE) &&
+           string.has_suffix(seg, "}",
+                             CUTIL_STRF_CSTR | CUTIL_STRF_PRESERVE_SOURCE);
+}
+
 Result parse_dynamic_path(String dynamic_p, String static_p) {
     string.trim(&static_p);
     string.trim(&dynamic_p);
 
     String *dynamic_p_stack = NULL;
-    Result split_r = string.split(&dynamic_p, "/", CUTIL_STRF_CSTR);
-    CUTIL_RESULT_TRY_PTR(dynamic_p_stack, split_r); // TODO: Handle error
-    result.destroy(&split_r);
-
     String *static_p_stack = NULL;
-    split_r = string.split(&static_p, "/", CUTIL_STRF_CSTR);
-    CUTIL_RESULT_TRY_PTR(static_p_stack, split_r); // TODO: Handle error
+
+    Result split_r = string.split(&dynamic_p, "/", CUTIL_STRF_CSTR);
+    if (result.is_err(&split_r)) {
+        return split_r;
+    }
+    dynamic_p_stack = result.unwrap_ptr(&split_r);
     result.destroy(&split_r);
 
+    split_r = string.split(&static_p, "/", CUTIL_STRF_CSTR);
+    if (result.is_err(&split_r)) {
+        destroy_string_stack(dynamic_p_stack);
+        return split_r;
+    }
+    static_p_stack = result.unwrap_ptr(&split_r);
+    result.destroy(&split_r);
+
+    size_t seg_count = stack.len(dynamic_p_stack);
+    if (seg_count != stack.len(static_p_stack)) {
+        goto mismatch;
+    }
+
+    // Pass 1: Verify all literal segments match before allocating anything.
+    for (size_t i = 0; i < seg_count; i++) {
+        if (!is_param_segment(&dynamic_p_stack[i]) &&
+            !string.equals(&dynamic_p_stack[i], &static_p_stack[i])) {
+            goto mismatch;
+        }
+    }
+
+    // Pass 2: Route is guaranteed to match; extract {param} segments.
     void *path_param = PathParam.create();
+    if (!path_param) {
+        destroy_string_stack(dynamic_p_stack);
+        destroy_string_stack(static_p_stack);
+        return result.err("failed to allocate path params");
+    }
 
-    String path_builder = string.new("/");
-    for (size_t i = 0; i < stack.len(dynamic_p_stack); i++) {
-        if (string.has_prefix(&dynamic_p_stack[i], "{",
-                              CUTIL_STRF_CSTR | CUTIL_STRF_PRESERVE_SOURCE) &&
-            string.has_suffix(&dynamic_p_stack[i], "}",
-                              CUTIL_STRF_CSTR | CUTIL_STRF_PRESERVE_SOURCE)) {
-            String temp = string.new("/");
-            if (string.equals(&path_builder, &temp)) {
-                string.destroy(&temp);
-                temp = string.sprint("%S", static_p_stack[i]);
-            } else {
-                string.destroy(&temp);
-                temp = string.sprint("%S/%S", path_builder, static_p_stack[i]);
-            }
-
+    for (size_t i = 0; i < seg_count; i++) {
+        if (is_param_segment(&dynamic_p_stack[i])) {
             String key = string.new("{");
             string.cut_prefix(&dynamic_p_stack[i], &key,
                               CUTIL_STRF_CONSUME | CUTIL_STRF_PRESERVE_SOURCE);
             string.cut_suffix(&key, "}", CUTIL_STRF_CSTR);
-            PathParam.insert(path_param, key,
-                             string.sprint("%S", static_p_stack[i]));
 
-            string.destroy(&path_builder);
-            path_builder = temp;
-        } else {
-            String temp = string.new("/");
-            if (string.equals(&path_builder, &temp)) {
-                string.destroy(&temp);
-                temp = string.sprint("%S", static_p_stack[i]);
-            } else {
-                string.destroy(&temp);
-                temp = string.sprint("%S/%S", path_builder, static_p_stack[i]);
-            }
-            string.destroy(&path_builder);
-            path_builder = temp;
+            String val = string.sprint("%S", static_p_stack[i]);
+            PathParam.insert(path_param, key, val);
         }
-
-        string.destroy(&dynamic_p_stack[i]);
     }
 
-    while (stack.len(static_p_stack) != 0) {
-        string.destroy(&cutil_stack_pop(static_p_stack));
-    }
+    destroy_string_stack(dynamic_p_stack);
+    destroy_string_stack(static_p_stack);
+    return result.ok_ptr(path_param);
 
-    stack.free(dynamic_p_stack);
-    stack.free(static_p_stack);
-
-    if (string.equals(&static_p, &path_builder)) {
-        string.destroy(&path_builder);
-        return result.ok_ptr(path_param);
-    } else {
-        PathParam.destroy(path_param);
-        string.destroy(&path_builder);
-        return result.err("path pattern does not match");
-    }
+mismatch:
+    destroy_string_stack(dynamic_p_stack);
+    destroy_string_stack(static_p_stack);
+    return result.err("path pattern does not match");
 }

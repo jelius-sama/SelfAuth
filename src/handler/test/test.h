@@ -4,8 +4,9 @@
 #include "cutil.h"
 
 typedef struct {
+    void (*initialize)();
     Result (*get)(void *);
     Result (*post)(void *);
-} test_handler_namespace;
+} TestHandlerNamespace;
 
 #endif
