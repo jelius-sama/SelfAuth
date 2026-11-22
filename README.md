@@ -27,6 +27,14 @@ The core token validation logic, session stores, and downstream service integrat
 
 ---
 
+> [!WARNING]
+> **Spaghetti code ahead.** This codebase mixes multiple languages for very specific reasons:
+> - **Rust** to pack web assets directly into `.rodata`
+> - **Swift** for clean syntax and straightforward memory management
+> - **C** to avoid Foundation and the typical Swift ecosystem bloat
+>
+> The architecture is intentionally unconventional—if you aren't an experienced developer, just looking at the code structure might give you a seizure.
+
 ## Build & Development
 
 ### 1. Install Dependencies
