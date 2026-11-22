@@ -49,7 +49,7 @@ extension cutil_string_namespace {
                     if gpUsed == 5 {
                         cArgs.append(
                             SpilledCutilString(
-                                data: Int(bitPattern: s.data), len: Int(bitPattern: s.len)))
+                                data: Int(bitPattern: s.data), len: Int(s.len)))
                         continue
                     }
                 #elseif arch(arm64)
