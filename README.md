@@ -29,23 +29,54 @@ The core token validation logic, session stores, and downstream service integrat
 
 ## Build & Development
 
-```bash
-# Install dependencies
-dnf install glibc-devel \
-        swift-lang \
-        clang \
-        cmake \
-        ninja \
-        openssl-devel
-```
+### 1. Install Dependencies
+
+Install the required system packages and toolchains:
 
 ```bash
+sudo dnf install -y \
+    glibc-devel \
+    swift-lang \
+    clang \
+    cmake \
+    ninja-build \
+    openssl-devel \
+    jq \
+    rust \
+    nodejs
+```
+
+Download the standalone Tailwind CSS CLI binary and install it to `/usr/local/bin` or any path of your choice (make sure it's in $PATH though):
+
+```bash
+ARCH=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/')
+sudo curl -fsSL "https://github.com/tailwindlabs/tailwindcss/releases/latest/download/tailwindcss-linux-${ARCH}" -o /usr/local/bin/tailwindcss
+sudo chmod +x /usr/local/bin/tailwindcss
+```
+
+### 2. Configure & Build
+
+```bash
+git clone --recurse-submodules https://git.jelius.dev/jelius-sama/SelfAuth.git
+cd SelfAuth
+
+# Install frontend dependencies
+npm ci --prefix ./lib/web
+
 # Configure the build directory with CMake
 cmake -B build -DCMAKE_BUILD_TYPE=Debug -G Ninja
 
 # Build the static executable
 cmake --build build
+```
 
+### 3. Run
+
+```bash
 # Run the server binary
 ./build/SelfAuth
 ```
+
+## License
+
+This project is licensed under the **GNU Affero General Public License v3.0 or later** (AGPL-3.0-or-later). See the [LICENSE](./LICENSE) file for details.
