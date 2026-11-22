@@ -33,7 +33,7 @@ private func testHandlerGet(r: Optional<UnsafeMutableRawPointer>) -> Result {
     pthread_mutex_lock(&stateLock)
     // Properly wrap each stored string in JSON quotes
     let responseBody =
-        "[\(dataStore.joined(separator: ", "))]\n\(Swift.String(cString: Web.IndexHTML))\n"
+        "[\(dataStore.joined(separator: ", "))]\n"
     pthread_mutex_unlock(&stateLock)
 
     responseBody.withCString { ptr in

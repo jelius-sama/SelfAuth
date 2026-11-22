@@ -1,0 +1,23 @@
+import { readStash, Shell } from "./_shared";
+
+export default function Blocked() {
+    const { message, reference } = readStash();
+
+    return (
+        <Shell
+            icon="ban"
+            tone="red"
+            title="Access blocked"
+            subtitle={
+                message ??
+                "SelfAuth has blocked this request. Trying again won't change that. Contact the administrator if you think this is a mistake."
+            }
+        >
+            {reference ? (
+                <p class="sa-hint">
+                    Quote this reference to the administrator: <span class="sa-code">{reference}</span>
+                </p>
+            ) : null}
+        </Shell>
+    );
+}

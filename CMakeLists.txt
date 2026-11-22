@@ -9,12 +9,6 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 find_package(OpenSSL REQUIRED)
 add_subdirectory(lib/cutil EXCLUDE_FROM_ALL)
 
-find_program(RUSTC_EXECUTABLE rustc REQUIRED)
-
-set(WEB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib/web")
-set(BUNDLER_RS "${WEB_DIR}/bundler.rs")
-set(BUNDLER_LIB "${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_STATIC_LIBRARY_PREFIX}web_bundler${CMAKE_STATIC_LIBRARY_SUFFIX}")
-
 get_target_property(CUTIL_SOURCES cutil SOURCES)
 set(CUTIL_ABS_SOURCES "")
 foreach(src IN LISTS CUTIL_SOURCES)
@@ -29,23 +23,44 @@ configure_file(
     @ONLY
 )
 
+find_program(RUSTC_EXECUTABLE rustc REQUIRED)
+find_program(MAKE_EXECUTABLE make REQUIRED)
+
+set(WEB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib/web")
+set(BUNDLER_RS "${WEB_DIR}/bundler.rs")
+set(BUILD_RS "${WEB_DIR}/build.rs")
+set(BUILD_RS_BIN "${CMAKE_CURRENT_BINARY_DIR}/web_build_rs")
+set(WEB_GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/web_gen")
+set(BUNDLER_LIB "${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_STATIC_LIBRARY_PREFIX}web_bundler${CMAKE_STATIC_LIBRARY_SUFFIX}")
+
+# Compile build.rs once
 add_custom_command(
-    OUTPUT "${BUNDLER_LIB}"
+    OUTPUT "${BUILD_RS_BIN}"
     COMMAND "${RUSTC_EXECUTABLE}"
-        --crate-type=staticlib
-        --crate-name=web_bundler
-        -C panic=abort
         -O
-        "${BUNDLER_RS}"
-        -o "${BUNDLER_LIB}"
-    DEPENDS
-        "${BUNDLER_RS}"
-        "${WEB_DIR}"
-    COMMENT "Compiling Rust web bundler"
+        "${BUILD_RS}"
+        -o "${BUILD_RS_BIN}"
+    DEPENDS "${BUILD_RS}"
+    COMMENT "Compiling Rust web asset generator (build.rs)"
     VERBATIM
 )
 
-add_custom_target(web_bundler_build DEPENDS "${BUNDLER_LIB}")
+# Run make all, then let web_build_rs rebuild libweb_bundler.a only if needed
+add_custom_target(web_bundler_build
+    BYPRODUCTS "${BUNDLER_LIB}"
+    COMMAND "${MAKE_EXECUTABLE}" -C "${WEB_DIR}" all
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${WEB_GEN_DIR}"
+    COMMAND "${CMAKE_COMMAND}" -E env
+        "CARGO_MANIFEST_DIR=${WEB_DIR}"
+        "OUT_DIR=${WEB_GEN_DIR}"
+        "BUNDLER_RS=${BUNDLER_RS}"
+        "BUNDLER_LIB=${BUNDLER_LIB}"
+        "RUSTC=${RUSTC_EXECUTABLE}"
+        "${BUILD_RS_BIN}"
+    DEPENDS "${BUILD_RS_BIN}"
+    COMMENT "Checking web assets and Rust bundler"
+    VERBATIM
+)
 
 add_library(web_bundler STATIC IMPORTED GLOBAL)
 set_target_properties(web_bundler PROPERTIES

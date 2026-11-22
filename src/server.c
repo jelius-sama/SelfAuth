@@ -90,10 +90,24 @@ static inline void server_send_bytes(HttpRequest *req, uint16_t status,
     }
 }
 
+static inline void server_send_static_bytes(HttpRequest *req, uint16_t status,
+                                            const void *data, size_t len,
+                                            const char *mime) {
+    fio_http_s *fio_req = (fio_http_s *)req;
+    fio_http_status_set(fio_req, status);
+    fio_http_response_header_set(
+        fio_req, FIO_STR_INFO1("content-type"),
+        FIO_STR_INFO1(mime ? mime : "application/octet-stream"));
+
+    fio_http_write(fio_req, .buf = (void *)data, .len = len, .copy = 0,
+                   .dealloc = NULL, .finish = 1);
+}
+
 const ServerNamespace Server = {
     .start = server_start,
     .json = server_send_json,
     .text = server_send_text,
     .bytes = server_send_bytes,
+    .static_bytes = server_send_static_bytes,
     .html = server_send_html,
 };

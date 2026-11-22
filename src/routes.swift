@@ -1,24 +1,55 @@
 import Cutil
 import Handler
+import Web
+import Shim
 
 let HandleRegistry:
-    Dictionary<String, Dictionary<Method, (Optional<UnsafeMutableRawPointer>) -> Result>> = [
-        string.new("/"): [
-            Method.GET: Handler.web.home,  // or WebHandler.home (uses native swift, no import required in that case)
-            Method.POST: TestHandler.post,  // or Handler.test.post (from import Handler, uses C header through modulemap)
-        ],
-        string.new("/error"): [
-            Method.GET: Handler.web.error
-        ],
-        string.new("/blocked"): [
-            Method.GET: Handler.web.blocked
-        ],
-    ]
+    Dictionary<String, Dictionary<Method, (Optional<UnsafeMutableRawPointer>) -> Result>> = {
+        var routes:
+            Dictionary<String, Dictionary<Method, (Optional<UnsafeMutableRawPointer>) -> Result>> =
+                [
+                    string.new("/"): [
+                        Method.GET: Handler.web.home,
+                        Method.POST: TestHandler.post,  // or Handler.test.post (from import Handler, uses C header through modulemap)
+                    ],
+                    string.new("/error"): [
+                        Method.GET: Handler.web.error
+                    ],
+                    string.new("/blocked"): [
+                        Method.GET: Handler.web.blocked
+                    ],
+                ]
+
+        if let assets = Web.assets {
+            for i in 0..<Web.count {
+                let asset = assets[i]
+                guard let path = asset.path, let data = asset.data else {
+                    continue
+                }
+
+                let len = asset.len
+                let mime = asset.mime
+
+                routes[string.new(path), default: [:]][.GET] = { r in
+                    guard let req = r?.assumingMemoryBound(to: Request.self).pointee,
+                        let ctx = req.Context
+                    else {
+                        return result.err("empty request pointer received")
+                    }
+
+                    Server.static_bytes(ctx, 200, data, len, mime)
+                    return result.ok_ptr(nil)
+                }
+            }
+        }
+
+        return routes
+    }()
 
 let DynamicHandleRegistry: Array<DynamicRouteHandle> = [
     DynamicRouteHandle(
         Path: string.new("/api/{test}/handler"),
         Method: [
-            Method.GET: TestHandler.get
+            Method.GET: TestHandler.get  // or Handler.test.post (from import Handler, uses C header through modulemap)
         ])
 ]

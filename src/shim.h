@@ -26,6 +26,8 @@ typedef struct {
     void (*json)(HttpRequest *, uint16_t, const void *, size_t);
     void (*text)(HttpRequest *, uint16_t, const char *);
     void (*bytes)(HttpRequest *, uint16_t, const void *, size_t, const char *);
+    void (*static_bytes)(HttpRequest *, uint16_t, const void *, size_t,
+                         const char *);
     void (*html)(HttpRequest *, uint16_t, const char *);
 } ServerNamespace;
 

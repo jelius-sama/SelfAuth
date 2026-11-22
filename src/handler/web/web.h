@@ -7,6 +7,7 @@ typedef struct {
     Result (*home)(void *);
     Result (*error)(void *);
     Result (*blocked)(void *);
+    Result (*notFound)(void *);
 } WebHandlerNamespace;
 
 #endif
