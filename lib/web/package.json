@@ -6,8 +6,8 @@
         "build": "make"
     },
     "dependencies": {
-        "@solidjs/web": "2.0.0",
         "@solidjs/router": "2.0.0",
+        "@solidjs/web": "2.0.0",
         "solid-js": "2.0.0"
     },
     "devDependencies": {
@@ -15,6 +15,7 @@
         "@babel/core": "7.28.0",
         "@babel/preset-typescript": "7.27.0",
         "@solidjs/babel-plugin": "2.0.0",
-        "esbuild": "0.28.2"
+        "esbuild": "0.28.2",
+        "typescript": "6.0.3"
     }
 }

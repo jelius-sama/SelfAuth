@@ -8,7 +8,7 @@ export default function Otp() {
     const [pending, setPending] = createSignal(false);
     const [problem, setProblem] = createSignal<string | null>(null);
 
-    const onSubmit = async (e: Event & { currentTarget: HTMLFormElement }) => {
+    const onSubmit = async (e: Event & { currentTarget: HTMLFormElement; }) => {
         e.preventDefault();
         if (pending()) return;
 
@@ -34,7 +34,7 @@ export default function Otp() {
             title="Enter your code"
             subtitle={info?.hint ?? "Enter the one-time code from your authenticator to continue."}
         >
-            <form class="sa-form" onSubmit={onSubmit} aria-busy={pending()}>
+            <form class="sa-form" onSubmit={onSubmit} aria-busy={pending() ? "true" : "false"}>
                 {problem() ? <Alert>{problem()}</Alert> : null}
 
                 {/* Carries the cookie value the server issued at sign-in. */}

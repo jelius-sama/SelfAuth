@@ -1,6 +1,6 @@
 .PHONY: all clean
 
-all: dist/index.html pages dist/main.js dist/styles.css
+all: lint dist/index.html pages dist/main.js dist/styles.css
 
 build dist:
 	mkdir -p $@
@@ -39,6 +39,11 @@ dist/index.html: index.html dist/styles.css | dist
 
 dist/styles.css: styles/input.css main.tsx $(PAGE_SOURCES) | dist
 	tailwindcss --input styles/input.css --output dist/styles.css --minify
+
+.PHONY: lint
+
+lint:
+	npx tsc --noEmit
 
 clean:
 	rm -rf build dist

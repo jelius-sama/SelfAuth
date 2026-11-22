@@ -3,7 +3,7 @@
 // Lives in pages/ on purpose: the Makefile only runs Babel over pages/*.tsx
 // and main.tsx, so anything containing JSX has to sit there to be compiled.
 // It is never routed to, it only gets imported by the pages.
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 /* ------------------------------------------------------------------
    API contract (ASSUMED, the server is not written yet)
@@ -24,13 +24,13 @@ export type PowChallenge = {
     difficulty: number; // required leading zero bits of SHA-256(`${challenge}:${nonce}`)
 };
 
-export type OtpInfo = { hint?: string };
+export type OtpInfo = { hint?: string; };
 
 export type AuthResponse =
-    | { status: "accept"; next: "otp"; otp?: OtpInfo; flow?: string }
-    | { status: "accept"; next: "pow"; pow: PowChallenge; flow?: string }
-    | { status: "accept"; next: "done"; redirect: string }
-    | { status: "reject"; reason: "generic" | "blocked"; message?: string; reference?: string };
+    | { status: "accept"; next: "otp"; otp?: OtpInfo; flow?: string; }
+    | { status: "accept"; next: "pow"; pow: PowChallenge; flow?: string; }
+    | { status: "accept"; next: "done"; redirect: string; }
+    | { status: "reject"; reason: "generic" | "blocked"; message?: string; reference?: string; };
 
 /* ------------------------------------------------------------------
    Flow state: what the *previous* step told us to show on the next page.
@@ -141,7 +141,7 @@ function safeRedirect(raw: string): string | null {
     }
 }
 
-type Navigate = (to: string, options?: { replace?: boolean }) => void;
+type Navigate = (to: string, options?: { replace?: boolean; }) => void;
 
 export function applyResponse(res: AuthResponse | null, navigate: Navigate) {
     if (!res) {
@@ -237,7 +237,7 @@ const ICONS = {
 export type IconName = keyof typeof ICONS;
 export type Tone = "accent" | "red" | "peach" | "blue" | "neutral";
 
-export function Icon(props: { name: IconName }) {
+export function Icon(props: { name: IconName; }) {
     return (
         <svg
             viewBox="0 0 24 24"
@@ -253,11 +253,11 @@ export function Icon(props: { name: IconName }) {
     );
 }
 
-export function Spinner(props: { large?: boolean }) {
+export function Spinner(props: { large?: boolean; }) {
     return <span class={props.large ? "sa-spinner sa-spinner--lg" : "sa-spinner"} aria-hidden="true" />;
 }
 
-export function Alert(props: { children?: JSX.Element }) {
+export function Alert(props: { children?: JSX.Element; }) {
     return (
         <div class="sa-alert" role="alert">
             <Icon name="alert" />

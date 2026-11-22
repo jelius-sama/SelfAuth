@@ -8,7 +8,7 @@ export default function SignIn() {
     const [problem, setProblem] = createSignal<string | null>(null);
     const [reveal, setReveal] = createSignal(false);
 
-    const onSubmit = async (e: Event & { currentTarget: HTMLFormElement }) => {
+    const onSubmit = async (e: Event & { currentTarget: HTMLFormElement; }) => {
         e.preventDefault();
         if (pending()) return;
 
@@ -32,7 +32,7 @@ export default function SignIn() {
 
     return (
         <Shell icon="lock" title="Sign in" subtitle="One sign-in for every service on jelius.dev.">
-            <form class="sa-form" onSubmit={onSubmit} aria-busy={pending()}>
+            <form class="sa-form" onSubmit={onSubmit} aria-pressed={pending() ? "true" : "false"}>
                 {problem() ? <Alert>{problem()}</Alert> : null}
 
                 <div class="sa-field">
@@ -66,7 +66,7 @@ export default function SignIn() {
                             class="sa-reveal"
                             type="button"
                             aria-controls="password"
-                            aria-pressed={reveal()}
+                            aria-pressed={reveal() ? "true" : "false"}
                             onClick={() => setReveal((v) => !v)}
                         >
                             {reveal() ? "Hide" : "Show"}
