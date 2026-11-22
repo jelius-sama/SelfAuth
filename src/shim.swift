@@ -1,13 +1,21 @@
 import Cutil
 import Shim
 
+prefix operator ~
+
+@inlinable
+prefix func ~ <T>(value: T) -> UnsafeMutablePointer<T> {
+    withUnsafePointer(to: value) { UnsafeMutablePointer(mutating: $0) }
+}
+
+@inlinable
+prefix func ~ <T>(value: T) -> UnsafeMutableRawPointer {
+    withUnsafePointer(to: value) { UnsafeMutableRawPointer(mutating: $0) }
+}
+
 extension String: @retroactive Hashable {
     public static func == (lhs: String, rhs: String) -> Bool {
-        withUnsafePointer(to: lhs) { lhsPtr in
-            withUnsafePointer(to: rhs) { rhsPtr in
-                string.equals(lhsPtr, rhsPtr)
-            }
-        }
+        return string.equals(~lhs, ~rhs)
     }
 
     public func hash(into hasher: inout Hasher) {

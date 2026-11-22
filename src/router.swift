@@ -3,6 +3,8 @@ import Glibc
 import Shim
 import Handler
 
+let AuthAPIPrefix = "/_selfauth/api"
+
 enum Method: Int {
     case GET, HEAD, POST, PUT, DELETE, CONNECT, OPTIONS, TRACE, PATCH, QUERY, UNKNOWN
 
@@ -59,9 +61,8 @@ public final class PathParamBox {
 
     deinit {
         for (key, value) in hashmap {
-            var (k, v) = (key, value)
-            string.destroy(&k)
-            string.destroy(&v)
+            string.destroy(~key)
+            string.destroy(~value)
         }
     }
 }
@@ -111,19 +112,25 @@ public func destroyPathParam(ctx: Optional<UnsafeMutableRawPointer>) {
 
 func Route(req: Optional<OpaquePointer>, method: String, path: String, body: String) -> Result {
     let currentMethod = Method.from(x: method)
+    let isAuthRequest = string.has_prefix(
+        ~path, ~AuthAPIPrefix,
+        StringFlags(rawValue: CUTIL_STRF_CSTR.rawValue | CUTIL_STRF_PRESERVE_SOURCE.rawValue));
+
+    // TODO: Bring in a logger library, define runtime environment (prod/dev), and define version
+    if isAuthRequest {
+        string.print("[INFO] SelfAuth API Request @ [%S] %S\n", method, path)
+    }
 
     if let routeMethods = HandleRegistry[path] {
         if let handler = routeMethods[currentMethod] {
-            var r = Request(
+            let r = Request(
                 Context: req,
                 Path: path,
                 Method: currentMethod,
                 Body: body,
                 Params: nil
             )
-            var handlerResult = withUnsafeMutablePointer(to: &r) { ptr in
-                handler(UnsafeMutableRawPointer(ptr))
-            }
+            var handlerResult = handler(~r)
 
             if result.is_err(&handlerResult) {
                 string.print("%S\n", handlerResult.error)
@@ -148,7 +155,7 @@ func Route(req: Optional<OpaquePointer>, method: String, path: String, body: Str
         let temp = result.unwrap_ptr(&parsing_r)
         let box = Unmanaged<PathParamBox>.fromOpaque(temp!).takeRetainedValue()
 
-        var r = Request(
+        let r = Request(
             Context: req,
             Path: path,
             Method: currentMethod,
@@ -158,9 +165,7 @@ func Route(req: Optional<OpaquePointer>, method: String, path: String, body: Str
         result.destroy(&parsing_r)
 
         if let handler = handle.Method[currentMethod] {
-            var handlerResult = withUnsafeMutablePointer(to: &r) { ptr in
-                handler(UnsafeMutableRawPointer(ptr))
-            }
+            var handlerResult = handler(~r)
 
             if result.is_err(&handlerResult) {
                 string.print("%S\n", handlerResult.error)
@@ -174,23 +179,17 @@ func Route(req: Optional<OpaquePointer>, method: String, path: String, body: Str
         }
     }
 
-    var (apiPrefix, p) = (string.new("/_selfauth/api"), path)
-    if string.has_prefix(
-        &p, &apiPrefix,
-        StringFlags(rawValue: CUTIL_STRF_CONSUME.rawValue | CUTIL_STRF_PRESERVE_SOURCE.rawValue)
-    ) {
+    if isAuthRequest {
         Server.text(req, 404, "Not Found\n")
     } else {
-        var r = Request(
+        let r = Request(
             Context: req,
             Path: path,
             Method: currentMethod,
             Body: body,
             Params: nil
         )
-        var handlerResult = withUnsafeMutablePointer(to: &r) { ptr in
-            WebHandler.notFound((UnsafeMutableRawPointer(ptr)))
-        }
+        var handlerResult = WebHandler.notFound(~r)
 
         if result.is_err(&handlerResult) {
             string.print("%S\n", handlerResult.error)
@@ -198,5 +197,6 @@ func Route(req: Optional<OpaquePointer>, method: String, path: String, body: Str
         }
         result.destroy(&handlerResult)
     }
+
     return result.ok_ptr(nil)
 }
