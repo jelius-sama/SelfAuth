@@ -116,9 +116,8 @@ func Route(req: Optional<OpaquePointer>, method: String, path: String, body: Str
         ~path, ~AuthAPIPrefix,
         StringFlags(rawValue: CUTIL_STRF_CSTR.rawValue | CUTIL_STRF_PRESERVE_SOURCE.rawValue));
 
-    // TODO: Bring in a logger library, define runtime environment (prod/dev), and define version
     if isAuthRequest {
-        string.print("[INFO] SelfAuth API Request @ [%S] %S\n", method, path)
+        logInfo("SelfAuth API Request @", String.into(method), String.into(path))
     }
 
     if let routeMethods = HandleRegistry[path] {

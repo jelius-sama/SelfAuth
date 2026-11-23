@@ -76,6 +76,7 @@ add_executable(${TARGET_NAME}
     src/routes.swift
     src/parser.c
     src/shim.swift
+    src/logger.swift
     src/handler/test/test.swift
     src/handler/web/web.swift
     src/handler/handler.swift
