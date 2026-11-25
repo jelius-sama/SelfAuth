@@ -13,8 +13,7 @@ func handleRequest(req: Optional<OpaquePointer>, method: String, path: String, b
     result.destroy(&routingResult)
 }
 
-@_cdecl("main")
-func main() -> Int {
+@c public func main() -> Int {
     Logger.shared.setLevel(.info)
 
     guard

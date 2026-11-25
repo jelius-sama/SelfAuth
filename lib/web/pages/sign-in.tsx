@@ -13,7 +13,7 @@ export default function SignIn() {
         if (pending()) return;
 
         const form = new FormData(e.currentTarget);
-        const username = String(form.get("username") ?? "").trim();
+        const email = String(form.get("email") ?? "").trim();
         const password = String(form.get("password") ?? "");
 
         setProblem(null);
@@ -21,7 +21,7 @@ export default function SignIn() {
         clearStash();
 
         try {
-            const res = await postJson(EP.signIn, { username, password });
+            const res = await postJson(EP.signIn, { email, password });
             applyResponse(res, navigate);
         } catch {
             // Server unreachable: stay here so the person can retry.
@@ -36,13 +36,13 @@ export default function SignIn() {
                 {problem() ? <Alert>{problem()}</Alert> : null}
 
                 <div class="sa-field">
-                    <label class="sa-label" for="username">Username</label>
+                    <label class="sa-label" for="email">email</label>
                     <input
                         class="sa-input"
-                        id="username"
-                        name="username"
+                        id="email"
+                        name="email"
                         type="text"
-                        autocomplete="username"
+                        autocomplete="email"
                         autocapitalize="none"
                         spellcheck={false}
                         required

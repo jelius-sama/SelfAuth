@@ -67,13 +67,13 @@ public final class PathParamBox {
     }
 }
 
-@_cdecl("path_param_create")
+@c(path_param_create)
 public func createPathParam() -> Optional<UnsafeMutableRawPointer> {
     let box = PathParamBox()
     return Unmanaged.passRetained(box).toOpaque()
 }
 
-@_cdecl("path_param_insert")
+@c(path_param_insert)
 public func insertPathParam(
     ctx: Optional<UnsafeMutableRawPointer>,
     key: String,
@@ -85,7 +85,7 @@ public func insertPathParam(
     box.hashmap[key] = value
 }
 
-@_cdecl("path_param_get")
+@c(path_param_get)
 public func getPathParam(
     ctx: Optional<UnsafeMutableRawPointer>,
     key: UnsafePointer<CChar>,
@@ -103,7 +103,7 @@ public func getPathParam(
     }
 }
 
-@_cdecl("path_param_destroy")
+@c(path_param_destroy)
 public func destroyPathParam(ctx: Optional<UnsafeMutableRawPointer>) {
     guard let ctx = ctx else { return }
     // Consuming the retained reference lets ARC run deinit and free the box.

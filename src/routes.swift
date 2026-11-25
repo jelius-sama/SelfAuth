@@ -18,6 +18,15 @@ let HandleRegistry:
                     string.new("/blocked"): [
                         Method.GET: Handler.web.blocked
                     ],
+                    string.new("/_selfauth/api/sign-in"): [
+                        Method.POST: TestHandler.post
+                    ],
+                    string.new("/_selfauth/api/otp"): [
+                        Method.POST: TestHandler.post
+                    ],
+                    string.new("/_selfauth/api/pow"): [
+                        Method.POST: TestHandler.post
+                    ],
                 ]
 
         if let assets = Web.assets {

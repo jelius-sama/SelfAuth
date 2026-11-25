@@ -78,6 +78,10 @@ add_executable(${TARGET_NAME}
     src/shim.swift
     src/logger.swift
     src/handler/test/test.swift
+    src/handler/auth/signin.swift
+    src/handler/auth/pow.swift
+    src/handler/auth/otp.swift
+    src/handler/auth/auth.swift
     src/handler/web/web.swift
     src/handler/handler.swift
     ${CUTIL_ABS_SOURCES}
