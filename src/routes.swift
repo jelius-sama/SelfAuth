@@ -8,18 +8,19 @@ let HandleRegistry:
         var routes:
             Dictionary<String, Dictionary<Method, (Optional<UnsafeMutableRawPointer>) -> Result>> =
                 [
+                    // TODO: Depending on auth state of the user we may need to forward this request to downstream service
                     string.new("/"): [
                         Method.GET: Handler.web.home,
                         Method.POST: TestHandler.post,  // or Handler.test.post (from import Handler, uses C header through modulemap)
                     ],
-                    string.new("/error"): [
+                    string.new("/_selfauth/error"): [
                         Method.GET: Handler.web.error
                     ],
-                    string.new("/blocked"): [
+                    string.new("/_selfauth/blocked"): [
                         Method.GET: Handler.web.blocked
                     ],
                     string.new("/_selfauth/api/sign-in"): [
-                        Method.POST: TestHandler.post
+                        Method.POST: Handler.auth.signIn
                     ],
                     string.new("/_selfauth/api/otp"): [
                         Method.POST: TestHandler.post
