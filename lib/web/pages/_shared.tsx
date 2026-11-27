@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Jelius Basumatary <personal@jelius.dev>
+ */
+
 // Shared UI + client glue for the SelfAuth flow.
 //
 // Lives in pages/ on purpose: the Makefile only runs Babel over pages/*.tsx

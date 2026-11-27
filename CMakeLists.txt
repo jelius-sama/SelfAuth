@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Jelius Basumatary <personal@jelius.dev>
+
 cmake_minimum_required(VERSION 3.29)
 project(SelfAuth LANGUAGES Swift C)
 
@@ -67,6 +70,7 @@ set_target_properties(web_bundler PROPERTIES
 add_dependencies(web_bundler web_bundler_build)
 
 # Main Executable
+file(GLOB_RECURSE JasonSources CONFIGURE_DEPENDS "lib/Jason/*.swift")
 add_executable(${TARGET_NAME}
     src/main.swift
     src/server.c
@@ -82,6 +86,8 @@ add_executable(${TARGET_NAME}
     src/handler/auth/pow.swift
     src/handler/auth/otp.swift
     src/handler/web/web.swift
+    src/util/json.swift
+    ${JasonSources}
 )
 
 target_include_directories(${TARGET_NAME} SYSTEM PRIVATE

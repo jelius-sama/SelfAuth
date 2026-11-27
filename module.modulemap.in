@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Jelius Basumatary <personal@jelius.dev>
+ */
+
 module Shim {
     header "@CMAKE_CURRENT_SOURCE_DIR@/src/shim.h"
     export *

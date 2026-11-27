@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Jelius Basumatary <personal@jelius.dev>
+ */
+
 import { createSignal } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import { Alert, Shell, Spinner, EP, applyResponse, getFlow, postJson, readStash } from "./_shared";

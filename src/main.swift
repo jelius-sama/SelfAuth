@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Jelius Basumatary <personal@jelius.dev>
+ */
+
 import Cutil
 import Glibc
 import Shim
@@ -14,7 +19,7 @@ func handleRequest(req: Optional<OpaquePointer>, method: String, path: String, b
 }
 
 @c public func main() -> Int {
-    Logger.shared.setLevel(.info)
+    Logger.shared.setLevel(.debug)
 
     guard
         let fileHandle = Logger.shared.addFile(

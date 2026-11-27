@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Jelius Basumatary <personal@jelius.dev>
+ */
+
 import { createSignal } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import { Alert, Shell, Spinner, EP, applyResponse, clearStash, postJson } from "./_shared";
@@ -36,7 +41,7 @@ export default function SignIn() {
                 {problem() ? <Alert>{problem()}</Alert> : null}
 
                 <div class="sa-field">
-                    <label class="sa-label" for="email">email</label>
+                    <label class="sa-label" for="email">Email</label>
                     <input
                         class="sa-input"
                         id="email"
