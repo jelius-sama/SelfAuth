@@ -127,14 +127,6 @@ target_link_libraries(${TARGET_NAME} PRIVATE
     OpenSSL::SSL
     OpenSSL::Crypto
     web_bundler
-    # TODO: replace Foundation with cJSON in the next commit
-    CoreFoundation
-    _FoundationICU
-    _FoundationCollections
-    _FoundationCShims
-    swift_RegexParser
-    swiftSynchronization
-    swiftObservation
 )
 
 # LSP Integration (SourceKit-LSP & clangd)
