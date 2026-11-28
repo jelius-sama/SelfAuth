@@ -10,7 +10,7 @@ import Handler
 import Web
 
 private var stateLock = pthread_mutex_t()
-private var dataStore: Array<Swift.String> = []
+private var dataStore: Array<Swift.String> = Array.init()
 
 private func initTestHandler() {
     pthread_mutex_init(&stateLock, nil)

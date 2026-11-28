@@ -93,13 +93,13 @@ final class CallbackHandle: Sendable {
         var inFlight = 0
         var closed = false
         var cleanupDone = false
-        var waiters: [CheckedContinuation<Void, Never>] = []
+        var waiters: Array<CheckedContinuation<Void, Never>> = Array.init()
     }
 
     private let state = Mutex(State())
-    private let cleanup: (@Sendable () -> Void)?
+    private let cleanup: Optional<(@Sendable () -> Void)>
 
-    fileprivate init(cleanup: (@Sendable () -> Void)?) {
+    fileprivate init(cleanup: Optional<@Sendable () -> Void>) {
         self.cleanup = cleanup
     }
 
@@ -115,11 +115,11 @@ final class CallbackHandle: Sendable {
 
     // Called when a dispatched callback finishes.
     fileprivate func end() {
-        let waiters: [CheckedContinuation<Void, Never>] = state.withLock { state in
+        let waiters: Array<CheckedContinuation<Void, Never>> = state.withLock { state in
             state.inFlight -= 1
             guard state.closed, state.inFlight == 0 else { return [] }
             let pending = state.waiters
-            state.waiters = []
+            state.waiters = Array.init()
             return pending
         }
         for waiter in waiters {
@@ -169,14 +169,14 @@ private struct CallbackEntry {
     let handle: CallbackHandle
     let callback: LogCallback
     let level: LogLevel
-    let frequency: CallbackFrequency?
-    var counters: [CallSite: FrequencyState] = [:]
+    let frequency: Optional<CallbackFrequency>
+    var counters: Dictionary<CallSite, FrequencyState> = Dictionary.init()
 }
 
 private struct LoggerState {
     var level: LogLevel = .trace
     var quiet = false
-    var callbacks: [CallbackEntry] = []
+    var callbacks: Array<CallbackEntry> = Array.init()
 }
 
 // Owns its FILE*: opens it by path, rotates it when it gets too big, and
@@ -184,7 +184,7 @@ private struct LoggerState {
 // callback is unhooked and drained, the FILE* can never be used after free.
 private final class FileSink: Sendable {
     private struct FileState: @unchecked Sendable {
-        var file: UnsafeMutablePointer<FILE>?
+        var file: Optional<UnsafeMutablePointer<FILE>>
         var size: Int
     }
 
@@ -290,8 +290,8 @@ final class Logger {
     @discardableResult
     func addCallback(
         level: LogLevel = .trace,
-        frequency: CallbackFrequency? = nil,
-        onRemove: (@Sendable () -> Void)? = nil,
+        frequency: Optional<CallbackFrequency> = nil,
+        onRemove: Optional<(@Sendable () -> Void)> = nil,
         _ callback: @escaping LogCallback
     ) -> CallbackHandle {
         let handle = CallbackHandle(cleanup: onRemove)
@@ -342,14 +342,14 @@ final class Logger {
         // The callbacks themselves run after the lock is released.
         // handle.begin() is called here, under the lock, so an entry that has
         // been removed can never be selected after removeCallback started.
-        let callbacksToRun: [(LogCallback, CallbackHandle)] = mutex.withLock { state in
+        let callbacksToRun: Array<(LogCallback, CallbackHandle)> = mutex.withLock { state in
             if !state.quiet && level >= state.level {
                 let reset = "\u{001B}[0m"
                 print("\(level.colorCode)\(level.name)\(reset) \(file):\(line): \(message)")
             }
 
             let now = clock.now
-            var selected: [(LogCallback, CallbackHandle)] = []
+            var selected: Array<(LogCallback, CallbackHandle)> = Array.init()
 
             for index in state.callbacks.indices {
                 guard level >= state.callbacks[index].level else {
@@ -430,7 +430,7 @@ final class Logger {
         path: String,
         level: LogLevel = .trace,
         config: FileLogConfig = FileLogConfig()
-    ) -> CallbackHandle? {
+    ) -> Optional<CallbackHandle> {
         guard let sink = FileSink(path: path, config: config) else {
             return nil
         }

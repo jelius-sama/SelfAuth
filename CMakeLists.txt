@@ -117,8 +117,9 @@ target_compile_options(${TARGET_NAME} PRIVATE
 target_link_options(${TARGET_NAME} PRIVATE
     -static-stdlib
     -use-ld=lld
-    "$<$<NOT:$<CONFIG:Debug>>:SHELL:-Xlinker --gc-sections>"
-    "$<$<NOT:$<CONFIG:Debug>>:SHELL:-Xlinker -s>"
+    "SHELL:$<$<CONFIG:Release>:-Xlinker --gc-sections>"
+    "SHELL:$<$<CONFIG:Release>:-Xlinker -s>"
+
 )
 
 target_link_libraries(${TARGET_NAME} PRIVATE
