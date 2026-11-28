@@ -1,0 +1,248 @@
+[0/2] Re-checking globbed directories...
+[1/4] Scrubbing Swift entries from compile_commands.json for clangd
+[2/4] Building Swift Module 'SelfAuth' with 21 sources
+FAILED: [code=1] CMakeFiles/SelfAuth.dir/src/main.swift.o CMakeFiles/SelfAuth.dir/src/router.swift.o CMakeFiles/SelfAuth.dir/src/routes.swift.o CMakeFiles/SelfAuth.dir/src/shim.swift.o CMakeFiles/SelfAuth.dir/src/logger.swift.o CMakeFiles/SelfAuth.dir/src/handler/handler.swift.o CMakeFiles/SelfAuth.dir/src/handler/test/test.swift.o CMakeFiles/SelfAuth.dir/src/handler/auth/auth.swift.o CMakeFiles/SelfAuth.dir/src/handler/auth/signin.swift.o CMakeFiles/SelfAuth.dir/src/handler/auth/pow.swift.o CMakeFiles/SelfAuth.dir/src/handler/auth/otp.swift.o CMakeFiles/SelfAuth.dir/src/handler/web/web.swift.o CMakeFiles/SelfAuth.dir/src/util/json.swift.o CMakeFiles/SelfAuth.dir/lib/Jason/JSON+Span.swift.o CMakeFiles/SelfAuth.dir/lib/Jason/JSON.swift.o CMakeFiles/SelfAuth.dir/lib/Jason/JSONConvertible.swift.o CMakeFiles/SelfAuth.dir/lib/Jason/JSONError.swift.o CMakeFiles/SelfAuth.dir/lib/Jason/JSONOptions.swift.o CMakeFiles/SelfAuth.dir/lib/Jason/JSONParser.swift.o CMakeFiles/SelfAuth.dir/lib/Jason/JSONSerializer.swift.o CMakeFiles/SelfAuth.dir/lib/Jason/JSONValue.swift.o 
+/usr/bin/swiftc -j 8 -num-threads 8 -c  -module-name SelfAuth -Onone -g -incremental -parse-as-library -g -enable-experimental-feature Embedded -wmo -index-store-path /home/kazuma/Development/SelfAuth/build/.index -Xcc -I/home/kazuma/Development/SelfAuth/src -Xcc -I/home/kazuma/Development/SelfAuth/build/lib/cutil/include -Xcc -fmodule-map-file=/home/kazuma/Development/SelfAuth/build/module.modulemap -output-file-map CMakeFiles/SelfAuth.dir/Debug/output-file-map.json -I /home/kazuma/Development/SelfAuth/src -I /home/kazuma/Development/SelfAuth/build/lib/cutil/include -I /home/kazuma/Development/SelfAuth/lib/fio -I /usr/include -I /home/kazuma/Development/SelfAuth/lib/web /home/kazuma/Development/SelfAuth/src/main.swift /home/kazuma/Development/SelfAuth/src/router.swift /home/kazuma/Development/SelfAuth/src/routes.swift /home/kazuma/Development/SelfAuth/src/shim.swift /home/kazuma/Development/SelfAuth/src/logger.swift /home/kazuma/Development/SelfAuth/src/handler/handler.swift /home/kazuma/Development/SelfAuth/src/handler/test/test.swift /home/kazuma/Development/SelfAuth/src/handler/auth/auth.swift /home/kazuma/Development/SelfAuth/src/handler/auth/signin.swift /home/kazuma/Development/SelfAuth/src/handler/auth/pow.swift /home/kazuma/Development/SelfAuth/src/handler/auth/otp.swift /home/kazuma/Development/SelfAuth/src/handler/web/web.swift /home/kazuma/Development/SelfAuth/src/util/json.swift /home/kazuma/Development/SelfAuth/lib/Jason/JSON+Span.swift /home/kazuma/Development/SelfAuth/lib/Jason/JSON.swift /home/kazuma/Development/SelfAuth/lib/Jason/JSONConvertible.swift /home/kazuma/Development/SelfAuth/lib/Jason/JSONError.swift /home/kazuma/Development/SelfAuth/lib/Jason/JSONOptions.swift /home/kazuma/Development/SelfAuth/lib/Jason/JSONParser.swift /home/kazuma/Development/SelfAuth/lib/Jason/JSONSerializer.swift /home/kazuma/Development/SelfAuth/lib/Jason/JSONValue.swift
+remark: Incremental compilation has been disabled: it is not compatible with whole module optimization
+/home/kazuma/Development/SelfAuth/src/main.swift:37:16: error: cannot find 'DispatchSemaphore' in scope
+35 | 
+36 |     // Unhook first. This waits for in-flight writes, then closes the file.
+37 |     let done = DispatchSemaphore(value: 0)
+   |                `- error: cannot find 'DispatchSemaphore' in scope
+38 |     Task.detached {
+39 |         await Logger.shared.removeCallback(fileHandle)
+
+/home/kazuma/Development/SelfAuth/src/main.swift:38:5: error: cannot find 'Task' in scope
+36 |     // Unhook first. This waits for in-flight writes, then closes the file.
+37 |     let done = DispatchSemaphore(value: 0)
+38 |     Task.detached {
+   |     `- error: cannot find 'Task' in scope
+39 |         await Logger.shared.removeCallback(fileHandle)
+40 |         done.signal()
+
+/home/kazuma/Development/SelfAuth/src/shim.swift:46:26: error: cannot find type 'CVarArg' in scope
+ 44 | extension cutil_string_namespace {
+ 45 |     private func withCutilVaList<R>(_ args: Array<Any>, _ body: (CVaListPointer) -> R) -> R {
+ 46 |         var cArgs: Array<CVarArg> = Array.init()
+    |                          `- error: cannot find type 'CVarArg' in scope
+ 47 |         cArgs.reserveCapacity(args.count * 2)
+ 48 | 
+
+/home/kazuma/Development/SelfAuth/src/shim.swift:69:42: error: cannot find type 'CVarArg' in scope
+ 67 |                 cArgs.append(UInt(bitPattern: s.len))
+ 68 |                 gpUsed += 2
+ 69 |             } else if let cArg = arg as? CVarArg {
+    |                                          `- error: cannot find type 'CVarArg' in scope
+ 70 |                 cArgs.append(cArg)
+ 71 |                 if !(arg is Double || arg is Float) {
+
+/home/kazuma/Development/SelfAuth/src/shim.swift:77:16: error: cannot find 'withVaList' in scope
+ 75 |         }
+ 76 | 
+ 77 |         return withVaList(cArgs, body)
+    |                `- error: cannot find 'withVaList' in scope
+ 78 |     }
+ 79 | 
+
+/home/kazuma/Development/SelfAuth/src/logger.swift:96:28: error: cannot find type 'CheckedContinuation' in scope
+ 94 |         var closed = false
+ 95 |         var cleanupDone = false
+ 96 |         var waiters: Array<CheckedContinuation<Void, Never>> = Array.init()
+    |                            `- error: cannot find type 'CheckedContinuation' in scope
+ 97 |     }
+ 98 | 
+
+/home/kazuma/Development/SelfAuth/src/logger.swift:99:25: error: cannot find 'Mutex' in scope
+ 97 |     }
+ 98 | 
+ 99 |     private let state = Mutex(State())
+    |                         `- error: cannot find 'Mutex' in scope
+100 |     private let cleanup: Optional<(@Sendable () -> Void)>
+101 | 
+
+/home/kazuma/Development/SelfAuth/src/logger.swift:163:24: error: cannot find type 'ContinuousClock' in scope
+161 | 
+162 | private struct FrequencyState {
+163 |     var windowStarted: ContinuousClock.Instant
+    |                        `- error: cannot find type 'ContinuousClock' in scope
+164 |     var count: Int
+165 |     var hasTriggered: Bool
+
+/home/kazuma/Development/SelfAuth/src/logger.swift:193:24: error: cannot find type 'Mutex' in scope
+191 |     private let path: String
+192 |     private let config: FileLogConfig
+193 |     private let state: Mutex<FileState>
+    |                        `- error: cannot find type 'Mutex' in scope
+194 | 
+195 |     // Returns nil if the file cannot be opened.
+
+/home/kazuma/Development/SelfAuth/src/logger.swift:269:25: error: cannot find 'Mutex' in scope
+267 |     static let shared = Logger()
+268 | 
+269 |     private let mutex = Mutex(LoggerState())
+    |                         `- error: cannot find 'Mutex' in scope
+270 |     private let clock = ContinuousClock()
+271 | 
+
+/home/kazuma/Development/SelfAuth/src/logger.swift:270:25: error: cannot find 'ContinuousClock' in scope
+268 | 
+269 |     private let mutex = Mutex(LoggerState())
+270 |     private let clock = ContinuousClock()
+    |                         `- error: cannot find 'ContinuousClock' in scope
+271 | 
+272 |     private init() {}
+
+/home/kazuma/Development/SelfAuth/src/logger.swift:384:14: error: cannot find type 'ContinuousClock' in scope
+382 |         entry: inout CallbackEntry,
+383 |         event: LogEvent,
+384 |         now: ContinuousClock.Instant
+    |              `- error: cannot find type 'ContinuousClock' in scope
+385 |     ) -> Bool {
+386 |         guard let frequency = entry.frequency else {
+
+/home/kazuma/Development/SelfAuth/src/logger.swift:118:28: error: cannot find type 'CheckedContinuation' in scope
+116 |     // Called when a dispatched callback finishes.
+117 |     fileprivate func end() {
+118 |         let waiters: Array<CheckedContinuation<Void, Never>> = state.withLock { state in
+    |                            `- error: cannot find type 'CheckedContinuation' in scope
+119 |             state.inFlight -= 1
+120 |             guard state.closed, state.inFlight == 0 else { return [] }
+
+/home/kazuma/Development/SelfAuth/src/logger.swift:132:15: error: cannot find 'withCheckedContinuation' in scope
+130 |     // Stop accepting new events, wait for running ones, then run cleanup once.
+131 |     fileprivate func close() async {
+132 |         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+    |               `- error: cannot find 'withCheckedContinuation' in scope
+133 |             let resumeNow = state.withLock { state -> Bool in
+134 |                 state.closed = true
+
+/home/kazuma/Development/SelfAuth/src/logger.swift:132:56: error: cannot find type 'CheckedContinuation' in scope
+130 |     // Stop accepting new events, wait for running ones, then run cleanup once.
+131 |     fileprivate func close() async {
+132 |         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+    |                                                        `- error: cannot find type 'CheckedContinuation' in scope
+133 |             let resumeNow = state.withLock { state -> Bool in
+134 |                 state.closed = true
+
+/home/kazuma/Development/SelfAuth/src/logger.swift:205:22: error: cannot find 'Mutex' in scope
+203 |         self.path = path
+204 |         self.config = config
+205 |         self.state = Mutex(FileState(file: file, size: existing > 0 ? existing : 0))
+    |                      `- error: cannot find 'Mutex' in scope
+206 |     }
+207 | 
+
+/home/kazuma/Development/SelfAuth/src/logger.swift:217:24: error: cannot convert value of type '_' to expected argument type 'FileSink.FileState'
+215 |             // Rotate first if this line would push us over the limit.
+216 |             if state.size > 0, state.size + bytes.count > config.maxFileSize {
+217 |                 rotate(&state)
+    |                        `- error: cannot convert value of type '_' to expected argument type 'FileSink.FileState'
+218 |                 guard state.file != nil else { return }
+219 |             }
+
+/home/kazuma/Development/SelfAuth/src/logger.swift:374:13: error: cannot find 'Task' in scope
+372 |         // Task creation is asynchronous
+373 |         for (callback, handle) in callbacksToRun {
+374 |             Task.detached {
+    |             `- error: cannot find 'Task' in scope
+375 |                 await callback(event)
+376 |                 handle.end()
+
+/home/kazuma/Development/SelfAuth/src/logger.swift:453:31: error: 'init(describing:)' is unavailable: unavailable in embedded Swift
+451 |     line: Int = #line
+452 | ) {
+453 |     let message = items.map { String(describing: $0) }.joined(separator: " ")
+    |                               `- error: 'init(describing:)' is unavailable: unavailable in embedded Swift
+454 |     Logger.shared.log(level, file: file, line: line, message: message)
+455 | }
+
+Swift.String.init:2:8: note: 'init(describing:)' has been explicitly marked unavailable here
+1 | struct String {
+2 | public init<Subject>(describing instance: Subject)}
+  |        `- note: 'init(describing:)' has been explicitly marked unavailable here
+3 | 
+
+/home/kazuma/Development/SelfAuth/src/logger.swift:460:30: error: 'init(describing:)' is unavailable: unavailable in embedded Swift
+458 |     Logger.shared.log(
+459 |         .trace, file: file, line: line,
+460 |         message: items.map { String(describing: $0) }.joined(separator: " "))
+    |                              `- error: 'init(describing:)' is unavailable: unavailable in embedded Swift
+461 | }
+462 | 
+
+Swift.String.init:2:8: note: 'init(describing:)' has been explicitly marked unavailable here
+1 | struct String {
+2 | public init<Subject>(describing instance: Subject)}
+  |        `- note: 'init(describing:)' has been explicitly marked unavailable here
+3 | 
+
+/home/kazuma/Development/SelfAuth/src/logger.swift:466:30: error: 'init(describing:)' is unavailable: unavailable in embedded Swift
+464 |     Logger.shared.log(
+465 |         .debug, file: file, line: line,
+466 |         message: items.map { String(describing: $0) }.joined(separator: " "))
+    |                              `- error: 'init(describing:)' is unavailable: unavailable in embedded Swift
+467 | }
+468 | 
+
+Swift.String.init:2:8: note: 'init(describing:)' has been explicitly marked unavailable here
+1 | struct String {
+2 | public init<Subject>(describing instance: Subject)}
+  |        `- note: 'init(describing:)' has been explicitly marked unavailable here
+3 | 
+
+/home/kazuma/Development/SelfAuth/src/logger.swift:472:30: error: 'init(describing:)' is unavailable: unavailable in embedded Swift
+470 |     Logger.shared.log(
+471 |         .info, file: file, line: line,
+472 |         message: items.map { String(describing: $0) }.joined(separator: " "))
+    |                              `- error: 'init(describing:)' is unavailable: unavailable in embedded Swift
+473 | }
+474 | 
+
+Swift.String.init:2:8: note: 'init(describing:)' has been explicitly marked unavailable here
+1 | struct String {
+2 | public init<Subject>(describing instance: Subject)}
+  |        `- note: 'init(describing:)' has been explicitly marked unavailable here
+3 | 
+
+/home/kazuma/Development/SelfAuth/src/logger.swift:478:30: error: 'init(describing:)' is unavailable: unavailable in embedded Swift
+476 |     Logger.shared.log(
+477 |         .warn, file: file, line: line,
+478 |         message: items.map { String(describing: $0) }.joined(separator: " "))
+    |                              `- error: 'init(describing:)' is unavailable: unavailable in embedded Swift
+479 | }
+480 | 
+
+Swift.String.init:2:8: note: 'init(describing:)' has been explicitly marked unavailable here
+1 | struct String {
+2 | public init<Subject>(describing instance: Subject)}
+  |        `- note: 'init(describing:)' has been explicitly marked unavailable here
+3 | 
+
+/home/kazuma/Development/SelfAuth/src/logger.swift:484:30: error: 'init(describing:)' is unavailable: unavailable in embedded Swift
+482 |     Logger.shared.log(
+483 |         .error, file: file, line: line,
+484 |         message: items.map { String(describing: $0) }.joined(separator: " "))
+    |                              `- error: 'init(describing:)' is unavailable: unavailable in embedded Swift
+485 | }
+486 | 
+
+Swift.String.init:2:8: note: 'init(describing:)' has been explicitly marked unavailable here
+1 | struct String {
+2 | public init<Subject>(describing instance: Subject)}
+  |        `- note: 'init(describing:)' has been explicitly marked unavailable here
+3 | 
+
+/home/kazuma/Development/SelfAuth/src/logger.swift:490:30: error: 'init(describing:)' is unavailable: unavailable in embedded Swift
+488 |     Logger.shared.log(
+489 |         .fatal, file: file, line: line,
+490 |         message: items.map { String(describing: $0) }.joined(separator: " "))
+    |                              `- error: 'init(describing:)' is unavailable: unavailable in embedded Swift
+491 | }
+492 | 
+
+Swift.String.init:2:8: note: 'init(describing:)' has been explicitly marked unavailable here
+1 | struct String {
+2 | public init<Subject>(describing instance: Subject)}
+  |        `- note: 'init(describing:)' has been explicitly marked unavailable here
+3 | 
+ninja: build stopped: subcommand failed.

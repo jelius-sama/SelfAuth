@@ -22,3 +22,8 @@ module Web {
     header "@CMAKE_CURRENT_SOURCE_DIR@/lib/web/bundler.h"
     export *
 }
+
+module EmbeddedGlibc {
+    header "@CMAKE_CURRENT_SOURCE_DIR@/glibc.h"
+    export *
+}

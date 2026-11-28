@@ -1,17 +1,19 @@
 // C `strtod` for IEEE-correct float conversion. Available via the platform C library
 // on Apple, Linux (glibc/musl), Android (Bionic), Windows (ucrt), and WASI.
 #if canImport(Darwin)
-import Darwin
+    import Darwin
 #elseif canImport(Glibc)
-import Glibc
+    import Glibc
 #elseif canImport(Musl)
-import Musl
+    import Musl
 #elseif canImport(Android)
-import Android
+    import Android
 #elseif canImport(WASILibc)
-import WASILibc
+    import WASILibc
 #elseif os(Windows)
-import ucrt
+    import ucrt
+#else
+    import EmbeddedGlibc
 #endif
 
 /// UTF-8 JSON parser (internal).
@@ -60,22 +62,22 @@ struct JSONParser: ~Copyable {
         guard index < count else { throw JSONError.unexpectedEndOfInput }
         let b = base[index]
         switch b {
-        case 0x7B: // {
+        case 0x7B:  // {
             return try parseObject()
-        case 0x5B: // [
+        case 0x5B:  // [
             return try parseArray()
-        case 0x22: // "
+        case 0x22:  // "
             return .string(try parseString())
-        case 0x74: // t
+        case 0x74:  // t
             try expectLiteral(0x74, 0x72, 0x75, 0x65)
             return .bool(true)
-        case 0x66: // f
+        case 0x66:  // f
             try expectLiteral(0x66, 0x61, 0x6C, 0x73, 0x65)
             return .bool(false)
-        case 0x6E: // n
+        case 0x6E:  // n
             try expectLiteral(0x6E, 0x75, 0x6C, 0x6C)
             return .null
-        case 0x2D, 0x30...0x39: // - or digit
+        case 0x2D, 0x30...0x39:  // - or digit
             return try parseNumber()
         default:
             throw JSONError.unexpectedByte(b, offset: index)
@@ -105,7 +107,9 @@ struct JSONParser: ~Copyable {
     // MARK: - Literals
 
     @inline(__always)
-    mutating func expectLiteral(_ b0: UInt8, _ b1: UInt8, _ b2: UInt8, _ b3: UInt8) throws(JSONError) {
+    mutating func expectLiteral(_ b0: UInt8, _ b1: UInt8, _ b2: UInt8, _ b3: UInt8)
+        throws(JSONError)
+    {
         let i = index
         guard i &+ 4 <= count else { throw JSONError.unexpectedEndOfInput }
         let p = base
@@ -117,7 +121,9 @@ struct JSONParser: ~Copyable {
     }
 
     @inline(__always)
-    mutating func expectLiteral(_ b0: UInt8, _ b1: UInt8, _ b2: UInt8, _ b3: UInt8, _ b4: UInt8) throws(JSONError) {
+    mutating func expectLiteral(_ b0: UInt8, _ b1: UInt8, _ b2: UInt8, _ b3: UInt8, _ b4: UInt8)
+        throws(JSONError)
+    {
         let i = index
         guard i &+ 5 <= count else { throw JSONError.unexpectedEndOfInput }
         let p = base
@@ -129,7 +135,7 @@ struct JSONParser: ~Copyable {
 
     // MARK: - Object
 
-    @inline(never) // keep stack frames predictable; body not tiny
+    @inline(never)  // keep stack frames predictable; body not tiny
     mutating func parseObject() throws(JSONError) -> JSONValue {
         // consume '{'
         index &+= 1
@@ -164,7 +170,7 @@ struct JSONParser: ~Copyable {
 
             try skipWhitespace()
             guard index < count else { throw JSONError.unexpectedEndOfInput }
-            guard base[index] == 0x3A else { // :
+            guard base[index] == 0x3A else {  // :
                 throw JSONError.unexpectedByte(base[index], offset: index)
             }
             index &+= 1
@@ -176,11 +182,11 @@ struct JSONParser: ~Copyable {
             try skipWhitespace()
             guard index < count else { throw JSONError.unexpectedEndOfInput }
             let sep = base[index]
-            if sep == 0x2C { // ,
+            if sep == 0x2C {  // ,
                 index &+= 1
                 continue
             }
-            if sep == 0x7D { // }
+            if sep == 0x7D {  // }
                 index &+= 1
                 depth &-= 1
                 return .object(dict)
@@ -218,11 +224,11 @@ struct JSONParser: ~Copyable {
             try skipWhitespace()
             guard index < count else { throw JSONError.unexpectedEndOfInput }
             let sep = base[index]
-            if sep == 0x2C { // ,
+            if sep == 0x2C {  // ,
                 index &+= 1
                 continue
             }
-            if sep == 0x5D { // ]
+            if sep == 0x5D {  // ]
                 index &+= 1
                 depth &-= 1
                 return .array(elements)
@@ -247,22 +253,24 @@ struct JSONParser: ~Copyable {
         // Fast scan for closing quote / escape / control.
         while i < end {
             let c = p[i]
-            if c == 0x22 { // "
+            if c == 0x22 {  // "
                 if !hasEscape {
                     // Zero-copy decode of unescaped UTF-8 slice.
-                    let s = String(decoding: UnsafeBufferPointer(start: p + start, count: i - start), as: UTF8.self)
+                    let s = String(
+                        decoding: UnsafeBufferPointer(start: p + start, count: i - start),
+                        as: UTF8.self)
                     index = i &+ 1
                     return s
                 }
                 break
             }
-            if c == 0x5C { // \
+            if c == 0x5C {  // \
                 hasEscape = true
                 i &+= 1
                 if i >= end { throw JSONError.unexpectedEndOfInput }
                 // Skip one escape payload byte (or start of \uXXXX); full validation in slow path.
-                if p[i] == 0x75 { // u
-                    i &+= 5 // u + 4 hex (may overrun; slow path revalidates)
+                if p[i] == 0x75 {  // u
+                    i &+= 5  // u + 4 hex (may overrun; slow path revalidates)
                     if i > end { throw JSONError.unexpectedEndOfInput }
                     continue
                 }
@@ -297,29 +305,29 @@ struct JSONParser: ~Copyable {
 
         while index < end {
             let c = p[index]
-            if c == 0x22 { // "
+            if c == 0x22 {  // "
                 index &+= 1
                 return String(decoding: out, as: UTF8.self)
             }
-            if c == 0x5C { // \
+            if c == 0x5C {  // \
                 index &+= 1
                 guard index < end else { throw JSONError.unexpectedEndOfInput }
                 let e = p[index]
                 index &+= 1
                 switch e {
-                case 0x22, 0x5C, 0x2F: // " \ /
+                case 0x22, 0x5C, 0x2F:  // " \ /
                     out.append(e)
-                case 0x62: // b
+                case 0x62:  // b
                     out.append(0x08)
-                case 0x66: // f
+                case 0x66:  // f
                     out.append(0x0C)
-                case 0x6E: // n
+                case 0x6E:  // n
                     out.append(0x0A)
-                case 0x72: // r
+                case 0x72:  // r
                     out.append(0x0D)
-                case 0x74: // t
+                case 0x74:  // t
                     out.append(0x09)
-                case 0x75: // u
+                case 0x75:  // u
                     try appendUnicodeEscape(into: &out)
                 default:
                     throw JSONError.invalidEscape(offset: index &- 1)
@@ -337,7 +345,8 @@ struct JSONParser: ~Copyable {
                 if b == 0x22 || b == 0x5C || b < 0x20 { break }
                 index &+= 1
             }
-            out.append(contentsOf: UnsafeBufferPointer(start: p + runStart, count: index - runStart))
+            out.append(
+                contentsOf: UnsafeBufferPointer(start: p + runStart, count: index - runStart))
         }
         throw JSONError.unexpectedEndOfInput
     }
@@ -349,8 +358,8 @@ struct JSONParser: ~Copyable {
         if unit >= 0xD800 && unit <= 0xDBFF {
             // Expect \u low surrogate
             guard index &+ 6 <= count,
-                  base[index] == 0x5C,
-                  base[index &+ 1] == 0x75
+                base[index] == 0x5C,
+                base[index &+ 1] == 0x75
             else {
                 throw JSONError.invalidUnicodeScalar(offset: index)
             }
@@ -359,7 +368,8 @@ struct JSONParser: ~Copyable {
             guard low >= 0xDC00 && low <= 0xDFFF else {
                 throw JSONError.invalidUnicodeScalar(offset: index &- 4)
             }
-            let codepoint = 0x10000
+            let codepoint =
+                0x10000
                 + (UInt32(unit - 0xD800) &<< 10)
                 + UInt32(low - 0xDC00)
             appendUTF8(codepoint, into: &out)
@@ -422,14 +432,14 @@ struct JSONParser: ~Copyable {
         var isFloat = false
         var negative = false
 
-        if p[i] == 0x2D { // -
+        if p[i] == 0x2D {  // -
             negative = true
             i &+= 1
             if i >= end { throw JSONError.invalidNumber(offset: start) }
         }
 
         // Integer part
-        if p[i] == 0x30 { // 0
+        if p[i] == 0x30 {  // 0
             i &+= 1
         } else if p[i] >= 0x31 && p[i] <= 0x39 {
             i &+= 1
@@ -441,7 +451,7 @@ struct JSONParser: ~Copyable {
         }
 
         // Fraction
-        if i < end, p[i] == 0x2E { // .
+        if i < end, p[i] == 0x2E {  // .
             isFloat = true
             i &+= 1
             guard i < end, p[i] >= 0x30 && p[i] <= 0x39 else {
@@ -454,10 +464,10 @@ struct JSONParser: ~Copyable {
         }
 
         // Exponent
-        if i < end, p[i] == 0x65 || p[i] == 0x45 { // e/E
+        if i < end, p[i] == 0x65 || p[i] == 0x45 {  // e/E
             isFloat = true
             i &+= 1
-            if i < end, p[i] == 0x2B || p[i] == 0x2D { // +/-
+            if i < end, p[i] == 0x2B || p[i] == 0x2D {  // +/-
                 i &+= 1
             }
             guard i < end, p[i] >= 0x30 && p[i] <= 0x39 else {
@@ -491,7 +501,8 @@ struct JSONParser: ~Copyable {
         // JSON numbers are short; 64 bytes covers even extreme exponents.
         let cap = length &+ 1
         return withUnsafeTemporaryAllocation(of: UInt8.self, capacity: max(cap, 1)) { buf in
-            _ = buf.initialize(fromContentsOf: UnsafeBufferPointer(start: base + start, count: length))
+            _ = buf.initialize(
+                fromContentsOf: UnsafeBufferPointer(start: base + start, count: length))
             buf[length] = 0
             var endptr: UnsafeMutablePointer<CChar>?
             let d = buf.withMemoryRebound(to: CChar.self) { cbuf in
@@ -499,7 +510,8 @@ struct JSONParser: ~Copyable {
             }
             // Ensure the whole token was consumed.
             if let end = endptr {
-                let consumed = buf.baseAddress!.withMemoryRebound(to: CChar.self, capacity: cap) { startPtr in
+                let consumed = buf.baseAddress!.withMemoryRebound(to: CChar.self, capacity: cap) {
+                    startPtr in
                     startPtr.distance(to: end)
                 }
                 guard consumed == length else { return nil as Double? }

@@ -4,7 +4,7 @@
  */
 
 import Synchronization
-import Glibc
+import EmbeddedGlibc
 
 enum LogLevel: Int, Comparable, CaseIterable, Sendable {
     case trace = 0
