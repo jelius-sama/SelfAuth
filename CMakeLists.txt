@@ -23,6 +23,9 @@ configure_file(
 )
 
 # Rust Web Asset Bundler (lib/web)
+# FIXME: lib/web has Makefile however it only handles web asset transpilation
+# maybe we should move rust side of things to that Makefile and this side of
+# the config remains clean
 set(WEB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib/web")
 set(BUNDLER_RS "${WEB_DIR}/bundler.rs")
 set(BUILD_RS "${WEB_DIR}/build.rs")
