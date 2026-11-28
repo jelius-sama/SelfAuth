@@ -8,8 +8,6 @@ import Glibc
 import Shim
 import Handler
 
-let AuthAPIPrefix = "/_selfauth/api"
-
 enum Method: Int {
     case GET, HEAD, POST, PUT, DELETE, CONNECT, OPTIONS, TRACE, PATCH, QUERY, UNKNOWN
 
@@ -62,12 +60,16 @@ struct DynamicRouteHandle {
 }
 
 public final class PathParamBox {
-    var hashmap: Dictionary<String, String> = [:]
+    var hashmap: Dictionary<String, String> = Dictionary.init()
 
     deinit {
         for (key, value) in hashmap {
-            string.destroy(~key)
-            string.destroy(~value)
+            withUnsafePointer(to: key) { k in
+                string.destroy(UnsafeMutablePointer(mutating: k))
+            }
+            withUnsafePointer(to: value) { v in
+                string.destroy(UnsafeMutablePointer(mutating: v))
+            }
         }
     }
 }
@@ -117,9 +119,15 @@ public func destroyPathParam(ctx: Optional<UnsafeMutableRawPointer>) {
 
 func Route(req: Optional<OpaquePointer>, method: String, path: String, body: String) -> Result {
     let currentMethod = Method.from(x: method)
-    let isAuthRequest = string.has_prefix(
-        ~path, ~AuthAPIPrefix,
-        StringFlags(rawValue: CUTIL_STRF_CSTR.rawValue | CUTIL_STRF_PRESERVE_SOURCE.rawValue));
+    let isAuthRequest: Bool = withUnsafePointer(to: path) { p in
+        withUnsafePointer(to: AuthAPIPrefix) { prefix in
+            string.has_prefix(
+                UnsafeMutablePointer(mutating: p), UnsafeMutablePointer(mutating: prefix),
+                StringFlags(
+                    rawValue: CUTIL_STRF_CSTR.rawValue | CUTIL_STRF_PRESERVE_SOURCE.rawValue)
+            );
+        }
+    }
 
     if isAuthRequest {
         logInfo("SelfAuth API Request @", String.into(method), String.into(path))
@@ -134,7 +142,9 @@ func Route(req: Optional<OpaquePointer>, method: String, path: String, body: Str
                 Body: body,
                 Params: nil
             )
-            var handlerResult = handler(~r)
+            var handlerResult = withUnsafePointer(to: r) {
+                handler(UnsafeMutablePointer(mutating: $0))
+            }
 
             if result.is_err(&handlerResult) {
                 string.print("%S\n", handlerResult.error)
@@ -169,7 +179,9 @@ func Route(req: Optional<OpaquePointer>, method: String, path: String, body: Str
         result.destroy(&parsing_r)
 
         if let handler = handle.Method[currentMethod] {
-            var handlerResult = handler(~r)
+            var handlerResult = withUnsafePointer(to: r) {
+                handler(UnsafeMutablePointer(mutating: $0))
+            }
 
             if result.is_err(&handlerResult) {
                 string.print("%S\n", handlerResult.error)
@@ -193,7 +205,9 @@ func Route(req: Optional<OpaquePointer>, method: String, path: String, body: Str
             Body: body,
             Params: nil
         )
-        var handlerResult = WebHandler.notFound(~r)
+        var handlerResult = withUnsafePointer(to: r) {
+            WebHandler.notFound(UnsafeMutablePointer(mutating: $0))
+        }
 
         if result.is_err(&handlerResult) {
             string.print("%S\n", handlerResult.error)

@@ -73,7 +73,7 @@ public struct JSONObject {
         guard let val = dict[key], case .array(let items) = val else {
             return nil
         }
-        var result: Array<Swift.String> = []
+        var result: Array<Swift.String> = Array.init()
         for item in items {
             guard case .string(let str) = item else { return nil }
             result.append(str)
@@ -85,7 +85,7 @@ public struct JSONObject {
         guard let val = dict[key], case .array(let items) = val else {
             return nil
         }
-        var result: Array<UInt8> = []
+        var result: Array<UInt8> = Array.init()
         for item in items {
             guard case .integer(let n) = item, let byte = UInt8(exactly: n) else {
                 return nil
@@ -99,7 +99,7 @@ public struct JSONObject {
         guard let val = dict[key], case .array(let items) = val else {
             return nil
         }
-        var result: Array<JSONObject> = []
+        var result: Array<JSONObject> = Array.init()
         for item in items {
             guard case .object(let nested) = item else {
                 return nil

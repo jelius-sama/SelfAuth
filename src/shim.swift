@@ -6,21 +6,13 @@
 import Cutil
 import Shim
 
-prefix operator ~
-
-@inlinable
-prefix func ~ <T>(value: T) -> UnsafeMutablePointer<T> {
-    withUnsafePointer(to: value) { UnsafeMutablePointer(mutating: $0) }
-}
-
-@inlinable
-prefix func ~ <T>(value: T) -> UnsafeMutableRawPointer {
-    withUnsafePointer(to: value) { UnsafeMutableRawPointer(mutating: $0) }
-}
-
 extension String: @retroactive Hashable {
     public static func == (lhs: String, rhs: String) -> Bool {
-        return string.equals(~lhs, ~rhs)
+        return withUnsafePointer(to: lhs) { l in
+            withUnsafePointer(to: rhs) { r in
+                string.equals(UnsafeMutablePointer(mutating: l), UnsafeMutablePointer(mutating: r))
+            }
+        }
     }
 
     public func hash(into hasher: inout Hasher) {
@@ -44,14 +36,14 @@ extension String: @retroactive Hashable {
     private struct SpilledCutilString: CVarArg {
         let data: Int
         let len: Int
-        var _cVarArgEncoding: [Int] { [data, len] }
+        var _cVarArgEncoding: Array<Int> { [data, len] }
     }
 #endif
 
 // untested extensively, just eyeballed it on aarch64 specifically, not even sure if it would compile or run on amd64
 extension cutil_string_namespace {
-    private func withCutilVaList<R>(_ args: [Any], _ body: (CVaListPointer) -> R) -> R {
-        var cArgs: [CVarArg] = []
+    private func withCutilVaList<R>(_ args: Array<Any>, _ body: (CVaListPointer) -> R) -> R {
+        var cArgs: Array<CVarArg> = Array.init()
         cArgs.reserveCapacity(args.count * 2)
 
         var gpUsed = 0
@@ -91,7 +83,8 @@ extension cutil_string_namespace {
         }
     }
 
-    func fprint(_ stream: UnsafeMutablePointer<FILE>?, _ fmt: Swift.String, _ args: Any...) {
+    func fprint(_ stream: Optional<UnsafeMutablePointer<FILE>>, _ fmt: Swift.String, _ args: Any...)
+    {
         guard let stream = stream else { return }
         var s = withCutilVaList(args) { vaList in
             return cutil_vsprint_bridge(fmt, vaList)

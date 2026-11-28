@@ -10,6 +10,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define AuthAPIPrefix "/_selfauth/api"
+
 // A compiler bug on version 6.3.2 makes it not possible to use `string.vsprint`
 // from swift side, we use `cutil_vsprint_bridge` as a temporary workaround
 // against that, it works in latest version 6.4.2 so this workaround will be
