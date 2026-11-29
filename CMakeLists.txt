@@ -22,48 +22,20 @@ configure_file(
     @ONLY
 )
 
-# Rust Web Asset Bundler (lib/web)
-# FIXME: lib/web has Makefile however it only handles web asset transpilation
-# maybe we should move rust side of things to that Makefile and this side of
-# the config remains clean
+# Web Asset & Rust Bundler (delegated to lib/web/Makefile)
 set(WEB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib/web")
-set(BUNDLER_RS "${WEB_DIR}/bundler.rs")
-set(BUILD_RS "${WEB_DIR}/build.rs")
-set(BUILD_RS_BIN "${CMAKE_CURRENT_BINARY_DIR}/web_build_rs")
 set(WEB_GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/web_gen")
 set(BUNDLER_LIB "${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_STATIC_LIBRARY_PREFIX}web_bundler${CMAKE_STATIC_LIBRARY_SUFFIX}")
 
-add_custom_command(
-    OUTPUT "${BUILD_RS_BIN}"
-    COMMAND "${RUSTC_EXECUTABLE}" -O "${BUILD_RS}" -o "${BUILD_RS_BIN}"
-    DEPENDS "${BUILD_RS}"
-    COMMENT "Compiling Rust web asset generator (build.rs)"
-    VERBATIM
-)
-
-# Add web source globs (e.g., "${WEB_DIR}/src/*") to DEPENDS so incremental
-# builds only re-bundle when frontend or Rust bundler inputs actually change.
-add_custom_command(
-    OUTPUT "${BUNDLER_LIB}"
-    COMMAND "${MAKE_EXECUTABLE}" -C "${WEB_DIR}" all
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "${WEB_GEN_DIR}"
-    COMMAND "${CMAKE_COMMAND}" -E env
-        "CARGO_MANIFEST_DIR=${WEB_DIR}"
-        "OUT_DIR=${WEB_GEN_DIR}"
-        "BUNDLER_RS=${BUNDLER_RS}"
-        "BUNDLER_LIB=${BUNDLER_LIB}"
+add_custom_target(web_bundler_build
+    BYPRODUCTS "${BUNDLER_LIB}"
+    COMMAND "${MAKE_EXECUTABLE}" -C "${WEB_DIR}" bundler
         "RUSTC=${RUSTC_EXECUTABLE}"
-        "${BUILD_RS_BIN}"
-    DEPENDS
-        "${BUILD_RS_BIN}"
-        "${BUNDLER_RS}"
-        "${WEB_DIR}/Makefile"
-        "${WEB_DIR}/package.json"
-    COMMENT "Building web assets and Rust bundler"
+        "OUT_DIR=${WEB_GEN_DIR}"
+        "BUNDLER_LIB=${BUNDLER_LIB}"
+    COMMENT "Checking web assets and Rust bundler"
     VERBATIM
 )
-
-add_custom_target(web_bundler_build DEPENDS "${BUNDLER_LIB}")
 
 add_library(web_bundler STATIC IMPORTED GLOBAL)
 set_target_properties(web_bundler PROPERTIES
@@ -112,8 +84,9 @@ string(JOIN " " SWIFT_SHARED_FLAGS_SHELL ${SWIFT_SHARED_FLAGS})
 
 target_compile_options(${TARGET_NAME} PRIVATE
     "$<$<COMPILE_LANGUAGE:Swift>:-parse-as-library>"
-    "$<$<AND:$<COMPILE_LANGUAGE:Swift>,$<CONFIG:Debug>>:-g>"
-    "$<$<AND:$<COMPILE_LANGUAGE:Swift>,$<NOT:$<CONFIG:Debug>>>:-O;-gnone;-wmo>"
+    "$<$<AND:$<COMPILE_LANGUAGE:Swift>,$<NOT:$<CONFIG:Release>>>:-g>"       # Debug or RelWithDebInfo build
+    "$<$<AND:$<COMPILE_LANGUAGE:Swift>,$<NOT:$<CONFIG:Debug>>>:-O;-wmo>"    # Release or RelWithDebInfo build
+    "$<$<AND:$<COMPILE_LANGUAGE:Swift>,$<CONFIG:Release>>:-gnone>"          # Release build
     "$<$<COMPILE_LANGUAGE:Swift>:SHELL:${SWIFT_SHARED_FLAGS_SHELL}>"
 )
 
@@ -122,7 +95,6 @@ target_link_options(${TARGET_NAME} PRIVATE
     -use-ld=lld
     "SHELL:$<$<CONFIG:Release>:-Xlinker --gc-sections>"
     "SHELL:$<$<CONFIG:Release>:-Xlinker -s>"
-
 )
 
 target_link_libraries(${TARGET_NAME} PRIVATE
