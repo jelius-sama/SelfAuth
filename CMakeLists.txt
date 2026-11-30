@@ -9,6 +9,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_package(OpenSSL REQUIRED)
+find_package(Threads REQUIRED)
 find_program(RUSTC_EXECUTABLE rustc REQUIRED)
 find_program(MAKE_EXECUTABLE make REQUIRED)
 
@@ -73,8 +74,23 @@ target_include_directories(${TARGET_NAME} BEFORE PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
 
+file(REAL_PATH "${CMAKE_Swift_COMPILER}" SWIFT_REAL_COMPILER)
+get_filename_component(SWIFT_BIN_DIR "${SWIFT_REAL_COMPILER}" DIRECTORY)
+get_filename_component(SWIFT_PREFIX_DIR "${SWIFT_BIN_DIR}" DIRECTORY)
+
+find_library(SWIFT_UNICODE_TABLES
+    NAMES swiftUnicodeDataTables
+    PATHS
+        "${SWIFT_PREFIX_DIR}/lib/swift/embedded/${CMAKE_SYSTEM_PROCESSOR}-unknown-linux-gnu"
+        "${SWIFT_PREFIX_DIR}/lib/swift/embedded/${CMAKE_SYSTEM_PROCESSOR}"
+        "/usr/lib/swift/embedded/${CMAKE_SYSTEM_PROCESSOR}-unknown-linux-gnu"
+        "/usr/lib/swift/embedded/${CMAKE_SYSTEM_PROCESSOR}"
+    REQUIRED
+)
+
 # Single source of truth for flags shared between swiftc and SourceKit-LSP
 set(SWIFT_SHARED_FLAGS
+    "-enable-experimental-feature" "Embedded"
     "-index-store-path" "${CMAKE_CURRENT_BINARY_DIR}/.index"
     "-Xcc" "-I${CMAKE_CURRENT_SOURCE_DIR}/src"
     "-Xcc" "-I${CUTIL_INCLUDE_DIR}"
@@ -84,14 +100,15 @@ string(JOIN " " SWIFT_SHARED_FLAGS_SHELL ${SWIFT_SHARED_FLAGS})
 
 target_compile_options(${TARGET_NAME} PRIVATE
     "$<$<COMPILE_LANGUAGE:Swift>:-parse-as-library>"
+    "$<$<COMPILE_LANGUAGE:Swift>:-wmo>"
     "$<$<AND:$<COMPILE_LANGUAGE:Swift>,$<NOT:$<CONFIG:Release>>>:-g>"       # Debug or RelWithDebInfo build
-    "$<$<AND:$<COMPILE_LANGUAGE:Swift>,$<NOT:$<CONFIG:Debug>>>:-O;-wmo>"    # Release or RelWithDebInfo build
+    "$<$<AND:$<COMPILE_LANGUAGE:Swift>,$<NOT:$<CONFIG:Debug>>>:-O>"         # Release or RelWithDebInfo build
     "$<$<AND:$<COMPILE_LANGUAGE:Swift>,$<CONFIG:Release>>:-gnone>"          # Release build
     "$<$<COMPILE_LANGUAGE:Swift>:SHELL:${SWIFT_SHARED_FLAGS_SHELL}>"
 )
 
 target_link_options(${TARGET_NAME} PRIVATE
-    -static-stdlib
+    "SHELL:-enable-experimental-feature Embedded"
     -use-ld=lld
     "SHELL:$<$<CONFIG:Release>:-Xlinker --gc-sections>"
     "SHELL:$<$<CONFIG:Release>:-Xlinker -s>"
@@ -102,6 +119,10 @@ target_link_libraries(${TARGET_NAME} PRIVATE
     OpenSSL::SSL
     OpenSSL::Crypto
     web_bundler
+    Threads::Threads
+    ${CMAKE_DL_LIBS}
+    ${SWIFT_UNICODE_TABLES}
+    m
 )
 
 # LSP Integration (SourceKit-LSP & clangd)

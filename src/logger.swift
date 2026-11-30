@@ -3,10 +3,51 @@
  * Copyright (C) 2026 Jelius Basumatary <personal@jelius.dev>
  */
 
-import Synchronization
 import EmbeddedGlibc
 
-enum LogLevel: Int, Comparable, CaseIterable, Sendable {
+private final class PthreadMutex<Value> {
+    private let lock: UnsafeMutablePointer<pthread_mutex_t>
+    private var value: Value
+
+    init(_ value: Value) {
+        self.value = value
+        self.lock = .allocate(capacity: 1)
+        pthread_mutex_init(self.lock, nil)
+    }
+
+    deinit {
+        pthread_mutex_destroy(self.lock)
+        self.lock.deallocate()
+    }
+
+    func withLock<R>(_ body: (inout Value) -> R) -> R {
+        pthread_mutex_lock(lock)
+        defer { pthread_mutex_unlock(lock) }
+        return body(&value)
+    }
+}
+
+private func monotonicNowNs() -> UInt64 {
+    var ts = timespec()
+    clock_gettime(CLOCK_MONOTONIC, &ts)
+    return UInt64(ts.tv_sec) * 1_000_000_000 + UInt64(ts.tv_nsec)
+}
+
+struct LogDuration: Comparable {
+    let nanoseconds: UInt64
+
+    static func nanoseconds(_ ns: UInt64) -> LogDuration { LogDuration(nanoseconds: ns) }
+    static func milliseconds(_ ms: UInt64) -> LogDuration {
+        LogDuration(nanoseconds: ms * 1_000_000)
+    }
+    static func seconds(_ s: UInt64) -> LogDuration { LogDuration(nanoseconds: s * 1_000_000_000) }
+
+    static func < (lhs: LogDuration, rhs: LogDuration) -> Bool {
+        lhs.nanoseconds < rhs.nanoseconds
+    }
+}
+
+enum LogLevel: Int, Comparable, CaseIterable {
     case trace = 0
     case debug
     case info
@@ -41,35 +82,27 @@ enum LogLevel: Int, Comparable, CaseIterable, Sendable {
     }
 }
 
-struct LogEvent: Sendable {
+struct LogEvent {
     let message: String
     let file: String
     let line: Int
     let level: LogLevel
 }
 
-struct CallbackFrequency: Sendable {
-    // Number of matching events needed to trigger the callback.
+struct CallbackFrequency {
     let count: Int
+    let window: LogDuration
 
-    // Counting-window duration.
-    let window: Duration
-
-    init(count: Int, window: Duration) {
+    init(count: Int, window: LogDuration) {
         precondition(count > 0, "Callback frequency count must be positive")
-        precondition(window > .zero, "Callback frequency window must be positive")
+        precondition(window.nanoseconds > 0, "Callback frequency window must be positive")
         self.count = count
         self.window = window
     }
 }
 
-// Configuration for the rotating file sink.
-struct FileLogConfig: Sendable {
-    // Rotate once the file would grow past this many bytes. Default: 2 MiB.
+struct FileLogConfig {
     let maxFileSize: Int
-
-    // Number of rotated files to keep (path.1 is newest, path.N is oldest).
-    // Anything older is deleted. 0 means "just truncate, keep no history".
     let maxBackups: Int
 
     init(maxFileSize: Int = 2 * 1024 * 1024, maxBackups: Int = 0) {
@@ -80,76 +113,114 @@ struct FileLogConfig: Sendable {
     }
 }
 
-typealias LogCallback = @Sendable (LogEvent) async -> Void
+typealias LogCallback = (LogEvent) -> Void
 
-// Returned by addCallback/addFile. Pass it to Logger.removeCallback to unhook.
-//
-// It tracks callbacks that were already dispatched (detached Tasks) but have
-// not finished yet, so removal can wait for them to drain. Once removal
-// returns, the callback is guaranteed to never run again and any cleanup
-// registered with it (e.g. fclose) has run.
-final class CallbackHandle: Sendable {
-    private struct State {
-        var inFlight = 0
-        var closed = false
-        var cleanupDone = false
-        var waiters: Array<CheckedContinuation<Void, Never>> = Array.init()
-    }
+final class CallbackHandle {
+    private let lock: UnsafeMutablePointer<pthread_mutex_t>
+    private let cond: UnsafeMutablePointer<pthread_cond_t>
+    private var inFlight = 0
+    private var closed = false
+    private var cleanupDone = false
+    private let cleanup: Optional<() -> Void>
 
-    private let state = Mutex(State())
-    private let cleanup: Optional<(@Sendable () -> Void)>
-
-    fileprivate init(cleanup: Optional<@Sendable () -> Void>) {
+    fileprivate init(cleanup: Optional<() -> Void>) {
         self.cleanup = cleanup
+        self.lock = .allocate(capacity: 1)
+        self.cond = .allocate(capacity: 1)
+        pthread_mutex_init(self.lock, nil)
+        pthread_cond_init(self.cond, nil)
     }
 
-    // Called by the logger right before it dispatches the callback.
-    // Returns false if the handle is already closed.
+    deinit {
+        pthread_cond_destroy(self.cond)
+        pthread_mutex_destroy(self.lock)
+        self.cond.deallocate()
+        self.lock.deallocate()
+    }
+
     fileprivate func begin() -> Bool {
-        state.withLock { state in
-            guard !state.closed else { return false }
-            state.inFlight += 1
-            return true
-        }
+        pthread_mutex_lock(lock)
+        defer { pthread_mutex_unlock(lock) }
+        guard !closed else { return false }
+        inFlight += 1
+        return true
     }
 
-    // Called when a dispatched callback finishes.
     fileprivate func end() {
-        let waiters: Array<CheckedContinuation<Void, Never>> = state.withLock { state in
-            state.inFlight -= 1
-            guard state.closed, state.inFlight == 0 else { return [] }
-            let pending = state.waiters
-            state.waiters = Array.init()
-            return pending
+        pthread_mutex_lock(lock)
+        inFlight -= 1
+        if closed && inFlight == 0 {
+            pthread_cond_broadcast(cond)
         }
-        for waiter in waiters {
-            waiter.resume()
-        }
+        pthread_mutex_unlock(lock)
     }
 
-    // Stop accepting new events, wait for running ones, then run cleanup once.
-    fileprivate func close() async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            let resumeNow = state.withLock { state -> Bool in
-                state.closed = true
-                if state.inFlight == 0 {
-                    return true
-                }
-                state.waiters.append(continuation)
-                return false
-            }
-            if resumeNow {
-                continuation.resume()
-            }
+    fileprivate func close() {
+        pthread_mutex_lock(lock)
+        closed = true
+        while inFlight > 0 {
+            pthread_cond_wait(cond, lock)
         }
+        let shouldRunCleanup = !cleanupDone
+        cleanupDone = true
+        pthread_mutex_unlock(lock)
 
-        let shouldRunCleanup = state.withLock { state -> Bool in
-            guard !state.cleanupDone else { return false }
-            state.cleanupDone = true
-            return true
-        }
         if shouldRunCleanup {
             cleanup?()
+        }
+    }
+}
+
+private final class AsyncDispatcher {
+    private struct Job {
+        let callback: LogCallback
+        let handle: CallbackHandle
+        let event: LogEvent
+    }
+
+    private let lock: UnsafeMutablePointer<pthread_mutex_t>
+    private let cond: UnsafeMutablePointer<pthread_cond_t>
+    private var queue: Array<Job> = Array.init()
+    private var thread: pthread_t = pthread_t()
+
+    init() {
+        self.lock = .allocate(capacity: 1)
+        self.cond = .allocate(capacity: 1)
+        pthread_mutex_init(self.lock, nil)
+        pthread_cond_init(self.cond, nil)
+
+        let rawSelf = Unmanaged.passUnretained(self).toOpaque()
+        pthread_create(
+            &self.thread,
+            nil,
+            { ctx in
+                let dispatcher = Unmanaged<AsyncDispatcher>.fromOpaque(ctx!).takeUnretainedValue()
+                dispatcher.runLoop()
+                return nil
+            },
+            rawSelf
+        )
+        pthread_detach(self.thread)
+    }
+
+    func enqueue(_ callback: @escaping LogCallback, handle: CallbackHandle, event: LogEvent) {
+        pthread_mutex_lock(lock)
+        queue.append(Job(callback: callback, handle: handle, event: event))
+        pthread_cond_signal(cond)
+        pthread_mutex_unlock(lock)
+    }
+
+    private func runLoop() {
+        while true {
+            pthread_mutex_lock(lock)
+            while queue.isEmpty {
+                pthread_cond_wait(cond, lock)
+            }
+            let job = queue.removeFirst()
+            pthread_mutex_unlock(lock)
+
+            job.callback(job.event)
+            job.handle.end()
         }
     }
 }
@@ -160,7 +231,7 @@ private struct CallSite: Hashable {
 }
 
 private struct FrequencyState {
-    var windowStarted: ContinuousClock.Instant
+    var windowStartedNs: UInt64
     var count: Int
     var hasTriggered: Bool
 }
@@ -179,30 +250,25 @@ private struct LoggerState {
     var callbacks: Array<CallbackEntry> = Array.init()
 }
 
-// Owns its FILE*: opens it by path, rotates it when it gets too big, and
-// closes it on close(). Because the logger only calls close() after the
-// callback is unhooked and drained, the FILE* can never be used after free.
-private final class FileSink: Sendable {
-    private struct FileState: @unchecked Sendable {
+private final class FileSink {
+    private struct FileState {
         var file: Optional<UnsafeMutablePointer<FILE>>
         var size: Int
     }
 
     private let path: String
     private let config: FileLogConfig
-    private let state: Mutex<FileState>
+    private let state: PthreadMutex<FileState>
 
-    // Returns nil if the file cannot be opened.
     init?(path: String, config: FileLogConfig) {
         guard let file = fopen(path, "a") else { return nil }
 
-        // Append mode: seek to the end so ftell reports the real existing size.
         fseek(file, 0, SEEK_END)
         let existing = ftell(file)
 
         self.path = path
         self.config = config
-        self.state = Mutex(FileState(file: file, size: existing > 0 ? existing : 0))
+        self.state = PthreadMutex(FileState(file: file, size: existing > 0 ? existing : 0))
     }
 
     func write(_ event: LogEvent) {
@@ -210,9 +276,8 @@ private final class FileSink: Sendable {
         let bytes = Array(line.utf8)
 
         state.withLock { state in
-            guard state.file != nil else { return }  // already closed
+            guard state.file != nil else { return }
 
-            // Rotate first if this line would push us over the limit.
             if state.size > 0, state.size + bytes.count > config.maxFileSize {
                 rotate(&state)
                 guard state.file != nil else { return }
@@ -228,7 +293,6 @@ private final class FileSink: Sendable {
         }
     }
 
-    // Closes the file. Safe to call more than once.
     func close() {
         state.withLock { state in
             if let file = state.file {
@@ -238,7 +302,6 @@ private final class FileSink: Sendable {
         }
     }
 
-    // Called with the state lock held.
     private func rotate(_ state: inout FileState) {
         if let file = state.file {
             fclose(file)
@@ -246,7 +309,6 @@ private final class FileSink: Sendable {
         }
 
         if config.maxBackups > 0 {
-            // Drop the oldest, then shift path.(i) -> path.(i+1).
             _ = unlink("\(path).\(config.maxBackups)")
             var index = config.maxBackups - 1
             while index >= 1 {
@@ -266,8 +328,8 @@ private final class FileSink: Sendable {
 final class Logger {
     static let shared = Logger()
 
-    private let mutex = Mutex(LoggerState())
-    private let clock = ContinuousClock()
+    private let mutex = PthreadMutex(LoggerState())
+    private let dispatcher = AsyncDispatcher()
 
     private init() {}
 
@@ -283,15 +345,11 @@ final class Logger {
         }
     }
 
-    // Adds a callback. There is no limit on how many can be registered.
-    // Keep the handle and pass it to removeCallback to unhook.
-    // `onRemove` runs once, after the callback is unhooked and no invocation
-    // is still running. Use it to release resources the callback depends on.
     @discardableResult
     func addCallback(
         level: LogLevel = .trace,
         frequency: Optional<CallbackFrequency> = nil,
-        onRemove: Optional<(@Sendable () -> Void)> = nil,
+        onRemove: Optional<() -> Void> = nil,
         _ callback: @escaping LogCallback
     ) -> CallbackHandle {
         let handle = CallbackHandle(cleanup: onRemove)
@@ -310,19 +368,11 @@ final class Logger {
         return handle
     }
 
-    // Unhooks a callback. Order of operations:
-    //   1. remove it from the list, so no new events get dispatched to it
-    //   2. wait for invocations that were already dispatched to finish
-    //   3. run its onRemove cleanup (e.g. close the FILE*)
-    // After this returns, the callback is never called again.
-    //
-    // Don't await this from inside the callback being removed: it would wait
-    // for itself. Safe to call more than once.
-    func removeCallback(_ handle: CallbackHandle) async {
+    func removeCallback(_ handle: CallbackHandle) {
         mutex.withLock { state in
             state.callbacks.removeAll { $0.handle === handle }
         }
-        await handle.close()
+        handle.close()
     }
 
     fileprivate func log(
@@ -338,17 +388,13 @@ final class Logger {
             level: level
         )
 
-        // Update counters and select callbacks while holding the lock.
-        // The callbacks themselves run after the lock is released.
-        // handle.begin() is called here, under the lock, so an entry that has
-        // been removed can never be selected after removeCallback started.
         let callbacksToRun: Array<(LogCallback, CallbackHandle)> = mutex.withLock { state in
             if !state.quiet && level >= state.level {
                 let reset = "\u{001B}[0m"
                 print("\(level.colorCode)\(level.name)\(reset) \(file):\(line): \(message)")
             }
 
-            let now = clock.now
+            let now = monotonicNowNs()
             var selected: Array<(LogCallback, CallbackHandle)> = Array.init()
 
             for index in state.callbacks.indices {
@@ -369,19 +415,15 @@ final class Logger {
             return selected
         }
 
-        // Task creation is asynchronous
         for (callback, handle) in callbacksToRun {
-            Task.detached {
-                await callback(event)
-                handle.end()
-            }
+            dispatcher.enqueue(callback, handle: handle, event: event)
         }
     }
 
     private func shouldTrigger(
         entry: inout CallbackEntry,
         event: LogEvent,
-        now: ContinuousClock.Instant
+        now: UInt64
     ) -> Bool {
         guard let frequency = entry.frequency else {
             return true
@@ -391,17 +433,16 @@ final class Logger {
 
         guard var counter = entry.counters[site] else {
             entry.counters[site] = FrequencyState(
-                windowStarted: now,
+                windowStartedNs: now,
                 count: 1,
                 hasTriggered: frequency.count <= 1
             )
             return frequency.count <= 1
         }
 
-        if counter.windowStarted.duration(to: now) >= frequency.window {
-            // The old window expired; begin a new one.
+        if now &- counter.windowStartedNs >= frequency.window.nanoseconds {
             counter = FrequencyState(
-                windowStarted: now,
+                windowStartedNs: now,
                 count: 1,
                 hasTriggered: frequency.count <= 1
             )
@@ -421,10 +462,6 @@ final class Logger {
         return true
     }
 
-    // Logs to a file at `path`, rotating when it exceeds config.maxFileSize.
-    // The logger owns the FILE*: removeCallback(handle) unhooks the callback,
-    // waits for in-flight writes, and only then closes the file.
-    // Returns nil only if the file can't be opened.
     @discardableResult
     func addFile(
         path: String,
@@ -444,48 +481,290 @@ final class Logger {
     }
 }
 
-func log(
-    _ level: LogLevel,
-    _ items: Any...,
-    file: String = #fileID,
+protocol Loggable {
+    var logDescription: String { get }
+}
+
+extension String: Loggable { var logDescription: String { self } }
+extension Substring: Loggable { var logDescription: String { String(self) } }
+extension Int: Loggable { var logDescription: String { "\(self)" } }
+extension Int8: Loggable { var logDescription: String { "\(self)" } }
+extension Int16: Loggable { var logDescription: String { "\(self)" } }
+extension Int32: Loggable { var logDescription: String { "\(self)" } }
+extension Int64: Loggable { var logDescription: String { "\(self)" } }
+extension UInt: Loggable { var logDescription: String { "\(self)" } }
+extension UInt8: Loggable { var logDescription: String { "\(self)" } }
+extension UInt16: Loggable { var logDescription: String { "\(self)" } }
+extension UInt32: Loggable { var logDescription: String { "\(self)" } }
+extension UInt64: Loggable { var logDescription: String { "\(self)" } }
+extension Float: Loggable { var logDescription: String { "\(self)" } }
+extension Double: Loggable { var logDescription: String { "\(self)" } }
+extension Bool: Loggable { var logDescription: String { self ? "true" : "false" } }
+extension LogLevel: Loggable { var logDescription: String { name } }
+
+extension Optional: Loggable where Wrapped: Loggable {
+    var logDescription: String {
+        switch self {
+        case .some(let value): value.logDescription
+        case .none: "nil"
+        }
+    }
+}
+
+// 1 arg
+func log<T0: Loggable>(_ level: LogLevel, _ a0: T0, file: String = #fileID, line: Int = #line) {
+    Logger.shared.log(level, file: file, line: line, message: a0.logDescription)
+}
+func logTrace<T0: Loggable>(_ a0: T0, file: String = #fileID, line: Int = #line) {
+    log(.trace, a0, file: file, line: line)
+}
+func logDebug<T0: Loggable>(_ a0: T0, file: String = #fileID, line: Int = #line) {
+    log(.debug, a0, file: file, line: line)
+}
+func logInfo<T0: Loggable>(_ a0: T0, file: String = #fileID, line: Int = #line) {
+    log(.info, a0, file: file, line: line)
+}
+func logWarn<T0: Loggable>(_ a0: T0, file: String = #fileID, line: Int = #line) {
+    log(.warn, a0, file: file, line: line)
+}
+func logError<T0: Loggable>(_ a0: T0, file: String = #fileID, line: Int = #line) {
+    log(.error, a0, file: file, line: line)
+}
+func logFatal<T0: Loggable>(_ a0: T0, file: String = #fileID, line: Int = #line) {
+    log(.fatal, a0, file: file, line: line)
+}
+
+// 2 args
+func log<T0: Loggable, T1: Loggable>(
+    _ level: LogLevel, _ a0: T0, _ a1: T1, file: String = #fileID, line: Int = #line
+) {
+    Logger.shared.log(
+        level, file: file, line: line, message: "\(a0.logDescription) \(a1.logDescription)")
+}
+func logTrace<T0: Loggable, T1: Loggable>(
+    _ a0: T0, _ a1: T1, file: String = #fileID, line: Int = #line
+) { log(.trace, a0, a1, file: file, line: line) }
+func logDebug<T0: Loggable, T1: Loggable>(
+    _ a0: T0, _ a1: T1, file: String = #fileID, line: Int = #line
+) { log(.debug, a0, a1, file: file, line: line) }
+func logInfo<T0: Loggable, T1: Loggable>(
+    _ a0: T0, _ a1: T1, file: String = #fileID, line: Int = #line
+) { log(.info, a0, a1, file: file, line: line) }
+func logWarn<T0: Loggable, T1: Loggable>(
+    _ a0: T0, _ a1: T1, file: String = #fileID, line: Int = #line
+) { log(.warn, a0, a1, file: file, line: line) }
+func logError<T0: Loggable, T1: Loggable>(
+    _ a0: T0, _ a1: T1, file: String = #fileID, line: Int = #line
+) { log(.error, a0, a1, file: file, line: line) }
+func logFatal<T0: Loggable, T1: Loggable>(
+    _ a0: T0, _ a1: T1, file: String = #fileID, line: Int = #line
+) { log(.fatal, a0, a1, file: file, line: line) }
+
+// 3 args
+func log<T0: Loggable, T1: Loggable, T2: Loggable>(
+    _ level: LogLevel, _ a0: T0, _ a1: T1, _ a2: T2, file: String = #fileID, line: Int = #line
+) {
+    Logger.shared.log(
+        level, file: file, line: line,
+        message: "\(a0.logDescription) \(a1.logDescription) \(a2.logDescription)")
+}
+func logTrace<T0: Loggable, T1: Loggable, T2: Loggable>(
+    _ a0: T0, _ a1: T1, _ a2: T2, file: String = #fileID, line: Int = #line
+) { log(.trace, a0, a1, a2, file: file, line: line) }
+func logDebug<T0: Loggable, T1: Loggable, T2: Loggable>(
+    _ a0: T0, _ a1: T1, _ a2: T2, file: String = #fileID, line: Int = #line
+) { log(.debug, a0, a1, a2, file: file, line: line) }
+func logInfo<T0: Loggable, T1: Loggable, T2: Loggable>(
+    _ a0: T0, _ a1: T1, _ a2: T2, file: String = #fileID, line: Int = #line
+) { log(.info, a0, a1, a2, file: file, line: line) }
+func logWarn<T0: Loggable, T1: Loggable, T2: Loggable>(
+    _ a0: T0, _ a1: T1, _ a2: T2, file: String = #fileID, line: Int = #line
+) { log(.warn, a0, a1, a2, file: file, line: line) }
+func logError<T0: Loggable, T1: Loggable, T2: Loggable>(
+    _ a0: T0, _ a1: T1, _ a2: T2, file: String = #fileID, line: Int = #line
+) { log(.error, a0, a1, a2, file: file, line: line) }
+func logFatal<T0: Loggable, T1: Loggable, T2: Loggable>(
+    _ a0: T0, _ a1: T1, _ a2: T2, file: String = #fileID, line: Int = #line
+) { log(.fatal, a0, a1, a2, file: file, line: line) }
+
+// 4 args
+func log<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable>(
+    _ level: LogLevel, _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, file: String = #fileID,
     line: Int = #line
 ) {
-    let message = items.map { String(describing: $0) }.joined(separator: " ")
-    Logger.shared.log(level, file: file, line: line, message: message)
-}
-
-func logTrace(_ items: Any..., file: String = #fileID, line: Int = #line) {
     Logger.shared.log(
-        .trace, file: file, line: line,
-        message: items.map { String(describing: $0) }.joined(separator: " "))
+        level, file: file, line: line,
+        message:
+            "\(a0.logDescription) \(a1.logDescription) \(a2.logDescription) \(a3.logDescription)")
 }
+func logTrace<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable>(
+    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, file: String = #fileID, line: Int = #line
+) { log(.trace, a0, a1, a2, a3, file: file, line: line) }
+func logDebug<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable>(
+    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, file: String = #fileID, line: Int = #line
+) { log(.debug, a0, a1, a2, a3, file: file, line: line) }
+func logInfo<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable>(
+    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, file: String = #fileID, line: Int = #line
+) { log(.info, a0, a1, a2, a3, file: file, line: line) }
+func logWarn<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable>(
+    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, file: String = #fileID, line: Int = #line
+) { log(.warn, a0, a1, a2, a3, file: file, line: line) }
+func logError<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable>(
+    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, file: String = #fileID, line: Int = #line
+) { log(.error, a0, a1, a2, a3, file: file, line: line) }
+func logFatal<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable>(
+    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, file: String = #fileID, line: Int = #line
+) { log(.fatal, a0, a1, a2, a3, file: file, line: line) }
 
-func logDebug(_ items: Any..., file: String = #fileID, line: Int = #line) {
+// 5 args
+func log<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable>(
+    _ level: LogLevel, _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, file: String = #fileID,
+    line: Int = #line
+) {
     Logger.shared.log(
-        .debug, file: file, line: line,
-        message: items.map { String(describing: $0) }.joined(separator: " "))
+        level, file: file, line: line,
+        message:
+            "\(a0.logDescription) \(a1.logDescription) \(a2.logDescription) \(a3.logDescription) \(a4.logDescription)"
+    )
 }
+func logTrace<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable>(
+    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, file: String = #fileID, line: Int = #line
+) { log(.trace, a0, a1, a2, a3, a4, file: file, line: line) }
+func logDebug<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable>(
+    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, file: String = #fileID, line: Int = #line
+) { log(.debug, a0, a1, a2, a3, a4, file: file, line: line) }
+func logInfo<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable>(
+    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, file: String = #fileID, line: Int = #line
+) { log(.info, a0, a1, a2, a3, a4, file: file, line: line) }
+func logWarn<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable>(
+    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, file: String = #fileID, line: Int = #line
+) { log(.warn, a0, a1, a2, a3, a4, file: file, line: line) }
+func logError<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable>(
+    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, file: String = #fileID, line: Int = #line
+) { log(.error, a0, a1, a2, a3, a4, file: file, line: line) }
+func logFatal<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable>(
+    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, file: String = #fileID, line: Int = #line
+) { log(.fatal, a0, a1, a2, a3, a4, file: file, line: line) }
 
-func logInfo(_ items: Any..., file: String = #fileID, line: Int = #line) {
+// 6 args
+func log<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable, T5: Loggable>(
+    _ level: LogLevel, _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, _ a5: T5,
+    file: String = #fileID, line: Int = #line
+) {
     Logger.shared.log(
-        .info, file: file, line: line,
-        message: items.map { String(describing: $0) }.joined(separator: " "))
+        level, file: file, line: line,
+        message:
+            "\(a0.logDescription) \(a1.logDescription) \(a2.logDescription) \(a3.logDescription) \(a4.logDescription) \(a5.logDescription)"
+    )
 }
+func logTrace<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable, T5: Loggable>(
+    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, _ a5: T5, file: String = #fileID,
+    line: Int = #line
+) { log(.trace, a0, a1, a2, a3, a4, a5, file: file, line: line) }
+func logDebug<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable, T5: Loggable>(
+    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, _ a5: T5, file: String = #fileID,
+    line: Int = #line
+) { log(.debug, a0, a1, a2, a3, a4, a5, file: file, line: line) }
+func logInfo<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable, T5: Loggable>(
+    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, _ a5: T5, file: String = #fileID,
+    line: Int = #line
+) { log(.info, a0, a1, a2, a3, a4, a5, file: file, line: line) }
+func logWarn<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable, T5: Loggable>(
+    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, _ a5: T5, file: String = #fileID,
+    line: Int = #line
+) { log(.warn, a0, a1, a2, a3, a4, a5, file: file, line: line) }
+func logError<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable, T5: Loggable>(
+    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, _ a5: T5, file: String = #fileID,
+    line: Int = #line
+) { log(.error, a0, a1, a2, a3, a4, a5, file: file, line: line) }
+func logFatal<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable, T5: Loggable>(
+    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, _ a5: T5, file: String = #fileID,
+    line: Int = #line
+) { log(.fatal, a0, a1, a2, a3, a4, a5, file: file, line: line) }
 
-func logWarn(_ items: Any..., file: String = #fileID, line: Int = #line) {
-    Logger.shared.log(
-        .warn, file: file, line: line,
-        message: items.map { String(describing: $0) }.joined(separator: " "))
-}
-
-func logError(_ items: Any..., file: String = #fileID, line: Int = #line) {
-    Logger.shared.log(
-        .error, file: file, line: line,
-        message: items.map { String(describing: $0) }.joined(separator: " "))
-}
-
-func logFatal(_ items: Any..., file: String = #fileID, line: Int = #line) {
-    Logger.shared.log(
-        .fatal, file: file, line: line,
-        message: items.map { String(describing: $0) }.joined(separator: " "))
-}
+// NOTE: Not supported yet by embedded swift but likely to be supported in the future
+// protocol Loggable {
+//     var logDescription: String { get }
+// }
+//
+// extension Loggable where Self: CustomStringConvertible {
+//     var logDescription: String { description }
+// }
+//
+// extension String: Loggable {}
+// extension Substring: Loggable {}
+// extension Int: Loggable {}
+// extension Int8: Loggable {}
+// extension Int16: Loggable {}
+// extension Int32: Loggable {}
+// extension Int64: Loggable {}
+// extension UInt: Loggable {}
+// extension UInt8: Loggable {}
+// extension UInt16: Loggable {}
+// extension UInt32: Loggable {}
+// extension UInt64: Loggable {}
+// extension Float: Loggable {}
+// extension Double: Loggable {}
+// extension Bool: Loggable {}
+//
+// extension LogLevel: Loggable {
+//     var logDescription: String { name }
+// }
+//
+// extension Optional: Loggable where Wrapped: Loggable {
+//     var logDescription: String {
+//         switch self {
+//         case .some(let value): value.logDescription
+//         case .none: "nil"
+//         }
+//     }
+// }
+//
+// private func formatLogItems<each T: Loggable>(_ items: repeat each T) -> String {
+//     var result = ""
+//     var isFirst = true
+//
+//     func appendItem(_ item: some Loggable) {
+//         if !isFirst {
+//             result.append(" ")
+//         }
+//         isFirst = false
+//         result.append(item.logDescription)
+//     }
+//
+//     repeat appendItem(each items)
+//     return result
+// }
+//
+// func log<each T: Loggable>(
+//     _ level: LogLevel,
+//     _ items: repeat each T,
+//     file: String = #fileID,
+//     line: Int = #line
+// ) {
+//     Logger.shared.log(level, file: file, line: line, message: formatLogItems(repeat each items))
+// }
+//
+// func logTrace<each T: Loggable>(_ items: repeat each T, file: String = #fileID, line: Int = #line) {
+//     Logger.shared.log(.trace, file: file, line: line, message: formatLogItems(repeat each items))
+// }
+//
+// func logDebug<each T: Loggable>(_ items: repeat each T, file: String = #fileID, line: Int = #line) {
+//     Logger.shared.log(.debug, file: file, line: line, message: formatLogItems(repeat each items))
+// }
+//
+// func logInfo<each T: Loggable>(_ items: repeat each T, file: String = #fileID, line: Int = #line) {
+//     Logger.shared.log(.info, file: file, line: line, message: formatLogItems(repeat each items))
+// }
+//
+// func logWarn<each T: Loggable>(_ items: repeat each T, file: String = #fileID, line: Int = #line) {
+//     Logger.shared.log(.warn, file: file, line: line, message: formatLogItems(repeat each items))
+// }
+//
+// func logError<each T: Loggable>(_ items: repeat each T, file: String = #fileID, line: Int = #line) {
+//     Logger.shared.log(.error, file: file, line: line, message: formatLogItems(repeat each items))
+// }
+//
+// func logFatal<each T: Loggable>(_ items: repeat each T, file: String = #fileID, line: Int = #line) {
+//     Logger.shared.log(.fatal, file: file, line: line, message: formatLogItems(repeat each items))
+// }

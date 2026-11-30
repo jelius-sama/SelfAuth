@@ -3,40 +3,18 @@
  * Copyright (C) 2026 Jelius Basumatary <personal@jelius.dev>
  */
 
-/* Example usage:
- * ```swift
- * do {
- *     let root = try JSONObject(from: try JSON.parse(utf8: utf8Buffer))
- *     guard let user: JSONObject = root.user,
- *         let ident: UInt8 = user.ident,
- *         let email: String = user.email,
- *         let roles: Array<String> = root.roles,
- *         let sessions: Array<JSONObject> = root.sessions
- *     else {
- *         // Handle invalid value error
- *     }
- *
- *     for session in sessions {
- *         if let sessionId: UInt8 = session.id {
- *             logDebug("Session ID: \(sessionId)")
- *         }
- *     }
- * } catch {
- *     // Handle parsing error
- * }
- * ```
- */
 @dynamicMemberLookup
 public struct JSONObject {
-    enum ParseError: Error { case invalidField }
+    public enum ParseError: Error { case invalidField }
     let dict: Dictionary<Swift.String, JSONValue>
 
-    init(from: JSONValue) throws {
+    public init(from: JSONValue) throws(ParseError) {
         guard case .object(let dict) = from else {
-            throw ParseError.invalidField
+            throw .invalidField
         }
         self.dict = dict
     }
+
     private init(dict: Dictionary<Swift.String, JSONValue>) {
         self.dict = dict
     }
