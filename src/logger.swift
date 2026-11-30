@@ -499,290 +499,323 @@ final class Logger {
     }
 }
 
-protocol Loggable {
-    var logDescription: String { get }
-}
+// NOTE: Not supported yet by embedded swift but likely to be supported in the future
+#if false
+    protocol Loggable {
+        var logDescription: String { get }
+    }
 
-extension String: Loggable { var logDescription: String { self } }
-extension Substring: Loggable { var logDescription: String { String(self) } }
-extension Int: Loggable { var logDescription: String { "\(self)" } }
-extension Int8: Loggable { var logDescription: String { "\(self)" } }
-extension Int16: Loggable { var logDescription: String { "\(self)" } }
-extension Int32: Loggable { var logDescription: String { "\(self)" } }
-extension Int64: Loggable { var logDescription: String { "\(self)" } }
-extension UInt: Loggable { var logDescription: String { "\(self)" } }
-extension UInt8: Loggable { var logDescription: String { "\(self)" } }
-extension UInt16: Loggable { var logDescription: String { "\(self)" } }
-extension UInt32: Loggable { var logDescription: String { "\(self)" } }
-extension UInt64: Loggable { var logDescription: String { "\(self)" } }
-extension Float: Loggable { var logDescription: String { "\(self)" } }
-extension Double: Loggable { var logDescription: String { "\(self)" } }
-extension Bool: Loggable { var logDescription: String { self ? "true" : "false" } }
-extension LogLevel: Loggable { var logDescription: String { name } }
+    extension Loggable where Self: CustomStringConvertible {
+        var logDescription: String { description }
+    }
 
-extension Optional: Loggable where Wrapped: Loggable {
-    var logDescription: String {
-        switch self {
-        case .some(let value): value.logDescription
-        case .none: "nil"
+    extension String: Loggable {}
+    extension Substring: Loggable {}
+    extension Int: Loggable {}
+    extension Int8: Loggable {}
+    extension Int16: Loggable {}
+    extension Int32: Loggable {}
+    extension Int64: Loggable {}
+    extension UInt: Loggable {}
+    extension UInt8: Loggable {}
+    extension UInt16: Loggable {}
+    extension UInt32: Loggable {}
+    extension UInt64: Loggable {}
+    extension Float: Loggable {}
+    extension Double: Loggable {}
+    extension Bool: Loggable {}
+
+    extension LogLevel: Loggable {
+        var logDescription: String { name }
+    }
+
+    extension Optional: Loggable where Wrapped: Loggable {
+        var logDescription: String {
+            switch self {
+            case .some(let value): value.logDescription
+            case .none: "nil"
+            }
         }
     }
-}
 
-// 1 arg
-func log<T0: Loggable>(_ level: LogLevel, _ a0: T0, file: String = #fileID, line: Int = #line) {
-    Logger.shared.log(level, file: file, line: line, message: a0.logDescription)
-}
-func logTrace<T0: Loggable>(_ a0: T0, file: String = #fileID, line: Int = #line) {
-    log(.trace, a0, file: file, line: line)
-}
-func logDebug<T0: Loggable>(_ a0: T0, file: String = #fileID, line: Int = #line) {
-    log(.debug, a0, file: file, line: line)
-}
-func logInfo<T0: Loggable>(_ a0: T0, file: String = #fileID, line: Int = #line) {
-    log(.info, a0, file: file, line: line)
-}
-func logWarn<T0: Loggable>(_ a0: T0, file: String = #fileID, line: Int = #line) {
-    log(.warn, a0, file: file, line: line)
-}
-func logError<T0: Loggable>(_ a0: T0, file: String = #fileID, line: Int = #line) {
-    log(.error, a0, file: file, line: line)
-}
-func logFatal<T0: Loggable>(_ a0: T0, file: String = #fileID, line: Int = #line) {
-    log(.fatal, a0, file: file, line: line)
-}
+    private func formatLogItems<each T: Loggable>(_ items: repeat each T) -> String {
+        var result = ""
+        var isFirst = true
 
-// 2 args
-func log<T0: Loggable, T1: Loggable>(
-    _ level: LogLevel, _ a0: T0, _ a1: T1, file: String = #fileID, line: Int = #line
-) {
-    Logger.shared.log(
-        level, file: file, line: line, message: "\(a0.logDescription) \(a1.logDescription)")
-}
-func logTrace<T0: Loggable, T1: Loggable>(
-    _ a0: T0, _ a1: T1, file: String = #fileID, line: Int = #line
-) { log(.trace, a0, a1, file: file, line: line) }
-func logDebug<T0: Loggable, T1: Loggable>(
-    _ a0: T0, _ a1: T1, file: String = #fileID, line: Int = #line
-) { log(.debug, a0, a1, file: file, line: line) }
-func logInfo<T0: Loggable, T1: Loggable>(
-    _ a0: T0, _ a1: T1, file: String = #fileID, line: Int = #line
-) { log(.info, a0, a1, file: file, line: line) }
-func logWarn<T0: Loggable, T1: Loggable>(
-    _ a0: T0, _ a1: T1, file: String = #fileID, line: Int = #line
-) { log(.warn, a0, a1, file: file, line: line) }
-func logError<T0: Loggable, T1: Loggable>(
-    _ a0: T0, _ a1: T1, file: String = #fileID, line: Int = #line
-) { log(.error, a0, a1, file: file, line: line) }
-func logFatal<T0: Loggable, T1: Loggable>(
-    _ a0: T0, _ a1: T1, file: String = #fileID, line: Int = #line
-) { log(.fatal, a0, a1, file: file, line: line) }
+        func appendItem(_ item: some Loggable) {
+            if !isFirst {
+                result.append(" ")
+            }
+            isFirst = false
+            result.append(item.logDescription)
+        }
 
-// 3 args
-func log<T0: Loggable, T1: Loggable, T2: Loggable>(
-    _ level: LogLevel, _ a0: T0, _ a1: T1, _ a2: T2, file: String = #fileID, line: Int = #line
-) {
-    Logger.shared.log(
-        level, file: file, line: line,
-        message: "\(a0.logDescription) \(a1.logDescription) \(a2.logDescription)")
-}
-func logTrace<T0: Loggable, T1: Loggable, T2: Loggable>(
-    _ a0: T0, _ a1: T1, _ a2: T2, file: String = #fileID, line: Int = #line
-) { log(.trace, a0, a1, a2, file: file, line: line) }
-func logDebug<T0: Loggable, T1: Loggable, T2: Loggable>(
-    _ a0: T0, _ a1: T1, _ a2: T2, file: String = #fileID, line: Int = #line
-) { log(.debug, a0, a1, a2, file: file, line: line) }
-func logInfo<T0: Loggable, T1: Loggable, T2: Loggable>(
-    _ a0: T0, _ a1: T1, _ a2: T2, file: String = #fileID, line: Int = #line
-) { log(.info, a0, a1, a2, file: file, line: line) }
-func logWarn<T0: Loggable, T1: Loggable, T2: Loggable>(
-    _ a0: T0, _ a1: T1, _ a2: T2, file: String = #fileID, line: Int = #line
-) { log(.warn, a0, a1, a2, file: file, line: line) }
-func logError<T0: Loggable, T1: Loggable, T2: Loggable>(
-    _ a0: T0, _ a1: T1, _ a2: T2, file: String = #fileID, line: Int = #line
-) { log(.error, a0, a1, a2, file: file, line: line) }
-func logFatal<T0: Loggable, T1: Loggable, T2: Loggable>(
-    _ a0: T0, _ a1: T1, _ a2: T2, file: String = #fileID, line: Int = #line
-) { log(.fatal, a0, a1, a2, file: file, line: line) }
+        repeat appendItem(each items)
+        return result
+    }
 
-// 4 args
-func log<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable>(
-    _ level: LogLevel, _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, file: String = #fileID,
-    line: Int = #line
-) {
-    Logger.shared.log(
-        level, file: file, line: line,
-        message:
-            "\(a0.logDescription) \(a1.logDescription) \(a2.logDescription) \(a3.logDescription)")
-}
-func logTrace<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable>(
-    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, file: String = #fileID, line: Int = #line
-) { log(.trace, a0, a1, a2, a3, file: file, line: line) }
-func logDebug<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable>(
-    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, file: String = #fileID, line: Int = #line
-) { log(.debug, a0, a1, a2, a3, file: file, line: line) }
-func logInfo<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable>(
-    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, file: String = #fileID, line: Int = #line
-) { log(.info, a0, a1, a2, a3, file: file, line: line) }
-func logWarn<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable>(
-    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, file: String = #fileID, line: Int = #line
-) { log(.warn, a0, a1, a2, a3, file: file, line: line) }
-func logError<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable>(
-    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, file: String = #fileID, line: Int = #line
-) { log(.error, a0, a1, a2, a3, file: file, line: line) }
-func logFatal<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable>(
-    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, file: String = #fileID, line: Int = #line
-) { log(.fatal, a0, a1, a2, a3, file: file, line: line) }
+    func log<each T: Loggable>(
+        _ level: LogLevel,
+        _ items: repeat each T,
+        file: String = #fileID,
+        line: Int = #line
+    ) {
+        Logger.shared.log(level, file: file, line: line, message: formatLogItems(repeat each items))
+    }
 
-// 5 args
-func log<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable>(
-    _ level: LogLevel, _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, file: String = #fileID,
-    line: Int = #line
-) {
-    Logger.shared.log(
-        level, file: file, line: line,
-        message:
-            "\(a0.logDescription) \(a1.logDescription) \(a2.logDescription) \(a3.logDescription) \(a4.logDescription)"
-    )
-}
-func logTrace<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable>(
-    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, file: String = #fileID, line: Int = #line
-) { log(.trace, a0, a1, a2, a3, a4, file: file, line: line) }
-func logDebug<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable>(
-    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, file: String = #fileID, line: Int = #line
-) { log(.debug, a0, a1, a2, a3, a4, file: file, line: line) }
-func logInfo<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable>(
-    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, file: String = #fileID, line: Int = #line
-) { log(.info, a0, a1, a2, a3, a4, file: file, line: line) }
-func logWarn<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable>(
-    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, file: String = #fileID, line: Int = #line
-) { log(.warn, a0, a1, a2, a3, a4, file: file, line: line) }
-func logError<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable>(
-    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, file: String = #fileID, line: Int = #line
-) { log(.error, a0, a1, a2, a3, a4, file: file, line: line) }
-func logFatal<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable>(
-    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, file: String = #fileID, line: Int = #line
-) { log(.fatal, a0, a1, a2, a3, a4, file: file, line: line) }
+    func logTrace<each T: Loggable>(
+        _ items: repeat each T, file: String = #fileID, line: Int = #line
+    ) {
+        Logger.shared.log(
+            .trace, file: file, line: line, message: formatLogItems(repeat each items))
+    }
 
-// 6 args
-func log<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable, T5: Loggable>(
-    _ level: LogLevel, _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, _ a5: T5,
-    file: String = #fileID, line: Int = #line
-) {
-    Logger.shared.log(
-        level, file: file, line: line,
-        message:
-            "\(a0.logDescription) \(a1.logDescription) \(a2.logDescription) \(a3.logDescription) \(a4.logDescription) \(a5.logDescription)"
-    )
-}
-func logTrace<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable, T5: Loggable>(
-    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, _ a5: T5, file: String = #fileID,
-    line: Int = #line
-) { log(.trace, a0, a1, a2, a3, a4, a5, file: file, line: line) }
-func logDebug<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable, T5: Loggable>(
-    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, _ a5: T5, file: String = #fileID,
-    line: Int = #line
-) { log(.debug, a0, a1, a2, a3, a4, a5, file: file, line: line) }
-func logInfo<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable, T5: Loggable>(
-    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, _ a5: T5, file: String = #fileID,
-    line: Int = #line
-) { log(.info, a0, a1, a2, a3, a4, a5, file: file, line: line) }
-func logWarn<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable, T5: Loggable>(
-    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, _ a5: T5, file: String = #fileID,
-    line: Int = #line
-) { log(.warn, a0, a1, a2, a3, a4, a5, file: file, line: line) }
-func logError<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable, T5: Loggable>(
-    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, _ a5: T5, file: String = #fileID,
-    line: Int = #line
-) { log(.error, a0, a1, a2, a3, a4, a5, file: file, line: line) }
-func logFatal<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable, T5: Loggable>(
-    _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, _ a5: T5, file: String = #fileID,
-    line: Int = #line
-) { log(.fatal, a0, a1, a2, a3, a4, a5, file: file, line: line) }
+    func logDebug<each T: Loggable>(
+        _ items: repeat each T, file: String = #fileID, line: Int = #line
+    ) {
+        Logger.shared.log(
+            .debug, file: file, line: line, message: formatLogItems(repeat each items))
+    }
 
-// NOTE: Not supported yet by embedded swift but likely to be supported in the future
-// protocol Loggable {
-//     var logDescription: String { get }
-// }
-//
-// extension Loggable where Self: CustomStringConvertible {
-//     var logDescription: String { description }
-// }
-//
-// extension String: Loggable {}
-// extension Substring: Loggable {}
-// extension Int: Loggable {}
-// extension Int8: Loggable {}
-// extension Int16: Loggable {}
-// extension Int32: Loggable {}
-// extension Int64: Loggable {}
-// extension UInt: Loggable {}
-// extension UInt8: Loggable {}
-// extension UInt16: Loggable {}
-// extension UInt32: Loggable {}
-// extension UInt64: Loggable {}
-// extension Float: Loggable {}
-// extension Double: Loggable {}
-// extension Bool: Loggable {}
-//
-// extension LogLevel: Loggable {
-//     var logDescription: String { name }
-// }
-//
-// extension Optional: Loggable where Wrapped: Loggable {
-//     var logDescription: String {
-//         switch self {
-//         case .some(let value): value.logDescription
-//         case .none: "nil"
-//         }
-//     }
-// }
-//
-// private func formatLogItems<each T: Loggable>(_ items: repeat each T) -> String {
-//     var result = ""
-//     var isFirst = true
-//
-//     func appendItem(_ item: some Loggable) {
-//         if !isFirst {
-//             result.append(" ")
-//         }
-//         isFirst = false
-//         result.append(item.logDescription)
-//     }
-//
-//     repeat appendItem(each items)
-//     return result
-// }
-//
-// func log<each T: Loggable>(
-//     _ level: LogLevel,
-//     _ items: repeat each T,
-//     file: String = #fileID,
-//     line: Int = #line
-// ) {
-//     Logger.shared.log(level, file: file, line: line, message: formatLogItems(repeat each items))
-// }
-//
-// func logTrace<each T: Loggable>(_ items: repeat each T, file: String = #fileID, line: Int = #line) {
-//     Logger.shared.log(.trace, file: file, line: line, message: formatLogItems(repeat each items))
-// }
-//
-// func logDebug<each T: Loggable>(_ items: repeat each T, file: String = #fileID, line: Int = #line) {
-//     Logger.shared.log(.debug, file: file, line: line, message: formatLogItems(repeat each items))
-// }
-//
-// func logInfo<each T: Loggable>(_ items: repeat each T, file: String = #fileID, line: Int = #line) {
-//     Logger.shared.log(.info, file: file, line: line, message: formatLogItems(repeat each items))
-// }
-//
-// func logWarn<each T: Loggable>(_ items: repeat each T, file: String = #fileID, line: Int = #line) {
-//     Logger.shared.log(.warn, file: file, line: line, message: formatLogItems(repeat each items))
-// }
-//
-// func logError<each T: Loggable>(_ items: repeat each T, file: String = #fileID, line: Int = #line) {
-//     Logger.shared.log(.error, file: file, line: line, message: formatLogItems(repeat each items))
-// }
-//
-// func logFatal<each T: Loggable>(_ items: repeat each T, file: String = #fileID, line: Int = #line) {
-//     Logger.shared.log(.fatal, file: file, line: line, message: formatLogItems(repeat each items))
-// }
+    func logInfo<each T: Loggable>(
+        _ items: repeat each T, file: String = #fileID, line: Int = #line
+    ) {
+        Logger.shared.log(.info, file: file, line: line, message: formatLogItems(repeat each items))
+    }
+
+    func logWarn<each T: Loggable>(
+        _ items: repeat each T, file: String = #fileID, line: Int = #line
+    ) {
+        Logger.shared.log(.warn, file: file, line: line, message: formatLogItems(repeat each items))
+    }
+
+    func logError<each T: Loggable>(
+        _ items: repeat each T, file: String = #fileID, line: Int = #line
+    ) {
+        Logger.shared.log(
+            .error, file: file, line: line, message: formatLogItems(repeat each items))
+    }
+
+    func logFatal<each T: Loggable>(
+        _ items: repeat each T, file: String = #fileID, line: Int = #line
+    ) {
+        Logger.shared.log(
+            .fatal, file: file, line: line, message: formatLogItems(repeat each items))
+    }
+
+#else
+
+    protocol Loggable {
+        var logDescription: String { get }
+    }
+
+    extension String: Loggable { var logDescription: String { self } }
+    extension Substring: Loggable { var logDescription: String { String(self) } }
+    extension Int: Loggable { var logDescription: String { "\(self)" } }
+    extension Int8: Loggable { var logDescription: String { "\(self)" } }
+    extension Int16: Loggable { var logDescription: String { "\(self)" } }
+    extension Int32: Loggable { var logDescription: String { "\(self)" } }
+    extension Int64: Loggable { var logDescription: String { "\(self)" } }
+    extension UInt: Loggable { var logDescription: String { "\(self)" } }
+    extension UInt8: Loggable { var logDescription: String { "\(self)" } }
+    extension UInt16: Loggable { var logDescription: String { "\(self)" } }
+    extension UInt32: Loggable { var logDescription: String { "\(self)" } }
+    extension UInt64: Loggable { var logDescription: String { "\(self)" } }
+    extension Float: Loggable { var logDescription: String { "\(self)" } }
+    extension Double: Loggable { var logDescription: String { "\(self)" } }
+    extension Bool: Loggable { var logDescription: String { self ? "true" : "false" } }
+    extension LogLevel: Loggable { var logDescription: String { name } }
+
+    extension Optional: Loggable where Wrapped: Loggable {
+        var logDescription: String {
+            switch self {
+            case .some(let value): value.logDescription
+            case .none: "nil"
+            }
+        }
+    }
+
+    // 1 arg
+    func log<T0: Loggable>(_ level: LogLevel, _ a0: T0, file: String = #fileID, line: Int = #line) {
+        Logger.shared.log(level, file: file, line: line, message: a0.logDescription)
+    }
+    func logTrace<T0: Loggable>(_ a0: T0, file: String = #fileID, line: Int = #line) {
+        log(.trace, a0, file: file, line: line)
+    }
+    func logDebug<T0: Loggable>(_ a0: T0, file: String = #fileID, line: Int = #line) {
+        log(.debug, a0, file: file, line: line)
+    }
+    func logInfo<T0: Loggable>(_ a0: T0, file: String = #fileID, line: Int = #line) {
+        log(.info, a0, file: file, line: line)
+    }
+    func logWarn<T0: Loggable>(_ a0: T0, file: String = #fileID, line: Int = #line) {
+        log(.warn, a0, file: file, line: line)
+    }
+    func logError<T0: Loggable>(_ a0: T0, file: String = #fileID, line: Int = #line) {
+        log(.error, a0, file: file, line: line)
+    }
+    func logFatal<T0: Loggable>(_ a0: T0, file: String = #fileID, line: Int = #line) {
+        log(.fatal, a0, file: file, line: line)
+    }
+
+    // 2 args
+    func log<T0: Loggable, T1: Loggable>(
+        _ level: LogLevel, _ a0: T0, _ a1: T1, file: String = #fileID, line: Int = #line
+    ) {
+        Logger.shared.log(
+            level, file: file, line: line, message: "\(a0.logDescription) \(a1.logDescription)")
+    }
+    func logTrace<T0: Loggable, T1: Loggable>(
+        _ a0: T0, _ a1: T1, file: String = #fileID, line: Int = #line
+    ) { log(.trace, a0, a1, file: file, line: line) }
+    func logDebug<T0: Loggable, T1: Loggable>(
+        _ a0: T0, _ a1: T1, file: String = #fileID, line: Int = #line
+    ) { log(.debug, a0, a1, file: file, line: line) }
+    func logInfo<T0: Loggable, T1: Loggable>(
+        _ a0: T0, _ a1: T1, file: String = #fileID, line: Int = #line
+    ) { log(.info, a0, a1, file: file, line: line) }
+    func logWarn<T0: Loggable, T1: Loggable>(
+        _ a0: T0, _ a1: T1, file: String = #fileID, line: Int = #line
+    ) { log(.warn, a0, a1, file: file, line: line) }
+    func logError<T0: Loggable, T1: Loggable>(
+        _ a0: T0, _ a1: T1, file: String = #fileID, line: Int = #line
+    ) { log(.error, a0, a1, file: file, line: line) }
+    func logFatal<T0: Loggable, T1: Loggable>(
+        _ a0: T0, _ a1: T1, file: String = #fileID, line: Int = #line
+    ) { log(.fatal, a0, a1, file: file, line: line) }
+
+    // 3 args
+    func log<T0: Loggable, T1: Loggable, T2: Loggable>(
+        _ level: LogLevel, _ a0: T0, _ a1: T1, _ a2: T2, file: String = #fileID, line: Int = #line
+    ) {
+        Logger.shared.log(
+            level, file: file, line: line,
+            message: "\(a0.logDescription) \(a1.logDescription) \(a2.logDescription)")
+    }
+    func logTrace<T0: Loggable, T1: Loggable, T2: Loggable>(
+        _ a0: T0, _ a1: T1, _ a2: T2, file: String = #fileID, line: Int = #line
+    ) { log(.trace, a0, a1, a2, file: file, line: line) }
+    func logDebug<T0: Loggable, T1: Loggable, T2: Loggable>(
+        _ a0: T0, _ a1: T1, _ a2: T2, file: String = #fileID, line: Int = #line
+    ) { log(.debug, a0, a1, a2, file: file, line: line) }
+    func logInfo<T0: Loggable, T1: Loggable, T2: Loggable>(
+        _ a0: T0, _ a1: T1, _ a2: T2, file: String = #fileID, line: Int = #line
+    ) { log(.info, a0, a1, a2, file: file, line: line) }
+    func logWarn<T0: Loggable, T1: Loggable, T2: Loggable>(
+        _ a0: T0, _ a1: T1, _ a2: T2, file: String = #fileID, line: Int = #line
+    ) { log(.warn, a0, a1, a2, file: file, line: line) }
+    func logError<T0: Loggable, T1: Loggable, T2: Loggable>(
+        _ a0: T0, _ a1: T1, _ a2: T2, file: String = #fileID, line: Int = #line
+    ) { log(.error, a0, a1, a2, file: file, line: line) }
+    func logFatal<T0: Loggable, T1: Loggable, T2: Loggable>(
+        _ a0: T0, _ a1: T1, _ a2: T2, file: String = #fileID, line: Int = #line
+    ) { log(.fatal, a0, a1, a2, file: file, line: line) }
+
+    // 4 args
+    func log<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable>(
+        _ level: LogLevel, _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, file: String = #fileID,
+        line: Int = #line
+    ) {
+        Logger.shared.log(
+            level, file: file, line: line,
+            message:
+                "\(a0.logDescription) \(a1.logDescription) \(a2.logDescription) \(a3.logDescription)"
+        )
+    }
+    func logTrace<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable>(
+        _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, file: String = #fileID, line: Int = #line
+    ) { log(.trace, a0, a1, a2, a3, file: file, line: line) }
+    func logDebug<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable>(
+        _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, file: String = #fileID, line: Int = #line
+    ) { log(.debug, a0, a1, a2, a3, file: file, line: line) }
+    func logInfo<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable>(
+        _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, file: String = #fileID, line: Int = #line
+    ) { log(.info, a0, a1, a2, a3, file: file, line: line) }
+    func logWarn<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable>(
+        _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, file: String = #fileID, line: Int = #line
+    ) { log(.warn, a0, a1, a2, a3, file: file, line: line) }
+    func logError<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable>(
+        _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, file: String = #fileID, line: Int = #line
+    ) { log(.error, a0, a1, a2, a3, file: file, line: line) }
+    func logFatal<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable>(
+        _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, file: String = #fileID, line: Int = #line
+    ) { log(.fatal, a0, a1, a2, a3, file: file, line: line) }
+
+    // 5 args
+    func log<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable>(
+        _ level: LogLevel, _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, file: String = #fileID,
+        line: Int = #line
+    ) {
+        Logger.shared.log(
+            level, file: file, line: line,
+            message:
+                "\(a0.logDescription) \(a1.logDescription) \(a2.logDescription) \(a3.logDescription) \(a4.logDescription)"
+        )
+    }
+    func logTrace<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable>(
+        _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, file: String = #fileID, line: Int = #line
+    ) { log(.trace, a0, a1, a2, a3, a4, file: file, line: line) }
+    func logDebug<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable>(
+        _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, file: String = #fileID, line: Int = #line
+    ) { log(.debug, a0, a1, a2, a3, a4, file: file, line: line) }
+    func logInfo<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable>(
+        _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, file: String = #fileID, line: Int = #line
+    ) { log(.info, a0, a1, a2, a3, a4, file: file, line: line) }
+    func logWarn<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable>(
+        _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, file: String = #fileID, line: Int = #line
+    ) { log(.warn, a0, a1, a2, a3, a4, file: file, line: line) }
+    func logError<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable>(
+        _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, file: String = #fileID, line: Int = #line
+    ) { log(.error, a0, a1, a2, a3, a4, file: file, line: line) }
+    func logFatal<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable>(
+        _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, file: String = #fileID, line: Int = #line
+    ) { log(.fatal, a0, a1, a2, a3, a4, file: file, line: line) }
+
+    // 6 args
+    func log<T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable, T5: Loggable>(
+        _ level: LogLevel, _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, _ a5: T5,
+        file: String = #fileID, line: Int = #line
+    ) {
+        Logger.shared.log(
+            level, file: file, line: line,
+            message:
+                "\(a0.logDescription) \(a1.logDescription) \(a2.logDescription) \(a3.logDescription) \(a4.logDescription) \(a5.logDescription)"
+        )
+    }
+    func logTrace<
+        T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable, T5: Loggable
+    >(
+        _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, _ a5: T5, file: String = #fileID,
+        line: Int = #line
+    ) { log(.trace, a0, a1, a2, a3, a4, a5, file: file, line: line) }
+    func logDebug<
+        T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable, T5: Loggable
+    >(
+        _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, _ a5: T5, file: String = #fileID,
+        line: Int = #line
+    ) { log(.debug, a0, a1, a2, a3, a4, a5, file: file, line: line) }
+    func logInfo<
+        T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable, T5: Loggable
+    >(
+        _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, _ a5: T5, file: String = #fileID,
+        line: Int = #line
+    ) { log(.info, a0, a1, a2, a3, a4, a5, file: file, line: line) }
+    func logWarn<
+        T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable, T5: Loggable
+    >(
+        _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, _ a5: T5, file: String = #fileID,
+        line: Int = #line
+    ) { log(.warn, a0, a1, a2, a3, a4, a5, file: file, line: line) }
+    func logError<
+        T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable, T5: Loggable
+    >(
+        _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, _ a5: T5, file: String = #fileID,
+        line: Int = #line
+    ) { log(.error, a0, a1, a2, a3, a4, a5, file: file, line: line) }
+    func logFatal<
+        T0: Loggable, T1: Loggable, T2: Loggable, T3: Loggable, T4: Loggable, T5: Loggable
+    >(
+        _ a0: T0, _ a1: T1, _ a2: T2, _ a3: T3, _ a4: T4, _ a5: T5, file: String = #fileID,
+        line: Int = #line
+    ) { log(.fatal, a0, a1, a2, a3, a4, a5, file: file, line: line) }
+#endif
