@@ -33,6 +33,7 @@ func handleRequest(req: Optional<OpaquePointer>, method: String, path: String, b
     Server.start("0.0.0.0", 8080, handleRequest)
 
     Logger.shared.removeCallback(fileHandle)
+    Logger.shared.shutdown()
 
     return 0
 }

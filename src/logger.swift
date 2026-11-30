@@ -182,6 +182,7 @@ private final class AsyncDispatcher {
     private let cond: UnsafeMutablePointer<pthread_cond_t>
     private var queue: Array<Job> = Array.init()
     private var thread: pthread_t = pthread_t()
+    private var stopped = false
 
     init() {
         self.lock = .allocate(capacity: 1)
@@ -200,7 +201,18 @@ private final class AsyncDispatcher {
             },
             rawSelf
         )
-        pthread_detach(self.thread)
+    }
+
+    func shutdown() {
+        pthread_mutex_lock(lock)
+        guard !stopped else {
+            pthread_mutex_unlock(lock)
+            return
+        }
+        stopped = true
+        pthread_cond_signal(cond)
+        pthread_mutex_unlock(lock)
+        pthread_join(thread, nil)
     }
 
     func enqueue(_ callback: @escaping LogCallback, handle: CallbackHandle, event: LogEvent) {
@@ -213,8 +225,12 @@ private final class AsyncDispatcher {
     private func runLoop() {
         while true {
             pthread_mutex_lock(lock)
-            while queue.isEmpty {
+            while queue.isEmpty && !stopped {
                 pthread_cond_wait(cond, lock)
+            }
+            if queue.isEmpty && stopped {
+                pthread_mutex_unlock(lock)
+                break
             }
             let job = queue.removeFirst()
             pthread_mutex_unlock(lock)
@@ -344,6 +360,8 @@ final class Logger {
             state.quiet = quiet
         }
     }
+
+    func shutdown() { dispatcher.shutdown() }
 
     @discardableResult
     func addCallback(
