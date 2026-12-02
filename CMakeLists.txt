@@ -92,6 +92,7 @@ find_library(SWIFT_UNICODE_TABLES
 set(SWIFT_SHARED_FLAGS
     "-enable-experimental-feature" "Embedded"
     "-index-store-path" "${CMAKE_CURRENT_BINARY_DIR}/.index"
+    "-Xcc" "-D_GNU_SOURCE"
     "-Xcc" "-I${CMAKE_CURRENT_SOURCE_DIR}/src"
     "-Xcc" "-I${CUTIL_INCLUDE_DIR}"
     "-Xcc" "-fmodule-map-file=${CMAKE_CURRENT_BINARY_DIR}/module.modulemap"
