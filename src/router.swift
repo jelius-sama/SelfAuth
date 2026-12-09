@@ -4,7 +4,7 @@
  */
 
 import Cutil
-import Glibc
+import EmbeddedGlibc
 import Shim
 import Handler
 

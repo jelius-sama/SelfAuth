@@ -27,15 +27,19 @@ typedef struct HttpRequest HttpRequest;
 // The Swift callback signature
 typedef void (*HttpRouteHandler)(HttpRequest *, String, String, String);
 
+typedef void (*ScheduledTaskFn)(void);
+
 // C APIs exposed to Swift
 typedef struct {
     void (*start)(const char *, const uint16_t, HttpRouteHandler);
+    void (*periodicSchedular)(uint64_t, ScheduledTaskFn);
     void (*json)(HttpRequest *, uint16_t, const void *, size_t);
     void (*text)(HttpRequest *, uint16_t, const char *);
     void (*bytes)(HttpRequest *, uint16_t, const void *, size_t, const char *);
     void (*static_bytes)(HttpRequest *, uint16_t, const void *, size_t,
                          const char *);
     void (*html)(HttpRequest *, uint16_t, const char *);
+    String (*query)(HttpRequest *req, const char *);
 } ServerNamespace;
 
 Result parse_dynamic_path(String, String);
