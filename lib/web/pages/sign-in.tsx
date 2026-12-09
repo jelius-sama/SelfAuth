@@ -5,10 +5,15 @@
 
 import { createSignal } from "solid-js";
 import { useNavigate } from "@solidjs/router";
-import { Alert, Shell, Spinner, EP, applyResponse, clearStash, postJson } from "./_shared";
+import { Alert, Shell, Spinner, EP, applyResponse, captureRd, clearStash, postJson } from "./_shared";
 
 export default function SignIn() {
     const navigate = useNavigate();
+    // Return path from Caddy (/_selfauth/?rd=...). Forwarded on the POST so the
+    // server doesn't depend on the Referer header alone.
+    const rd = captureRd();
+    const signInUrl = rd ? `${EP.signIn}?rd=${encodeURIComponent(rd)}` : EP.signIn;
+
     const [pending, setPending] = createSignal(false);
     const [problem, setProblem] = createSignal<string | null>(null);
     const [reveal, setReveal] = createSignal(false);
@@ -26,7 +31,7 @@ export default function SignIn() {
         clearStash();
 
         try {
-            const res = await postJson(EP.signIn, { email, password });
+            const res = await postJson(signInUrl, { email, password });
             applyResponse(res, navigate);
         } catch {
             // Server unreachable: stay here so the person can retry.
@@ -37,7 +42,7 @@ export default function SignIn() {
 
     return (
         <Shell icon="lock" title="Sign in" subtitle="One sign-in for every service on jelius.dev.">
-            <form class="sa-form" onSubmit={onSubmit} aria-pressed={pending() ? "true" : "false"}>
+            <form class="sa-form" onSubmit={onSubmit} aria-busy={pending() ? "true" : "false"}>
                 {problem() ? <Alert>{problem()}</Alert> : null}
 
                 <div class="sa-field">
@@ -46,10 +51,11 @@ export default function SignIn() {
                         class="sa-input"
                         id="email"
                         name="email"
-                        type="text"
-                        autocomplete="email"
+                        type="email"
+                        autocomplete="username"
                         autocapitalize="none"
                         spellcheck={false}
+                        maxlength={254}
                         required
                         disabled={pending()}
                     />
@@ -64,6 +70,7 @@ export default function SignIn() {
                             name="password"
                             type={reveal() ? "text" : "password"}
                             autocomplete="current-password"
+                            maxlength={256}
                             required
                             disabled={pending()}
                         />

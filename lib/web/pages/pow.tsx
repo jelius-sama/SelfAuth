@@ -7,7 +7,7 @@ import { createSignal, onSettled } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import {
     Alert, Shell, Spinner, EP,
-    applyResponse, getFlow, isPow, postJson, readStash, solvePow,
+    applyResponse, homeHref, isAuthResponse, isPow, postJson, solvePow,
     type PowChallenge,
 } from "./_shared";
 
@@ -32,19 +32,22 @@ export default function Pow() {
         setPhase("failed");
     };
 
-    async function loadChallenge(): Promise<PowChallenge | null> {
-        const stashed = readStash().pow;
-        if (isPow(stashed)) return stashed;
-
-        // Page was reloaded or opened directly: ask the server for the challenge.
+    // Always asks the server for the pending challenge. It returns the same
+    // unsolved one on repeat calls, so this works for a fresh sign-in, a page
+    // reload, and a step-up redirect from the gateway alike.
+    async function loadChallenge(): Promise<PowChallenge | "redirected" | null> {
         try {
             const res = await fetch(EP.pow, { credentials: "include", headers: { Accept: "application/json" } });
             const data = await res.json();
-            const candidate = data?.pow ?? data;
-            return isPow(candidate) ? candidate : null;
+            if (isPow(data?.pow)) return data.pow;
+            if (isAuthResponse(data) && data.status === "reject" && data.reason === "blocked") {
+                applyResponse(data, navigate);
+                return "redirected";
+            }
         } catch {
-            return null;
+            /* fall through */
         }
+        return null;
     }
 
     async function run() {
@@ -53,7 +56,8 @@ export default function Pow() {
         setPhase("loading");
 
         const challenge = await loadChallenge();
-        if (!challenge) return fail("SelfAuth didn't provide a challenge. Start over to get a new one.");
+        if (challenge === "redirected") return;
+        if (!challenge) return fail("Your sign-in session expired or has no pending check. Start over to get a new one.");
 
         setPhase("solving");
         try {
@@ -62,7 +66,7 @@ export default function Pow() {
             const nonce = await job.promise;
 
             setPhase("submitting");
-            const res = await postJson(EP.pow, { flow: getFlow(), challenge: challenge.challenge, nonce });
+            const res = await postJson(EP.pow, { challenge: challenge.challenge, nonce });
             applyResponse(res, navigate);
         } catch {
             fail("Couldn't finish the check. Make sure you're on HTTPS and can reach SelfAuth, then retry.");
@@ -102,7 +106,7 @@ export default function Pow() {
                 {phase() === "failed" ? (
                     <div class="sa-actions">
                         <button class="sa-btn" type="button" onClick={() => run()}>Retry</button>
-                        <a class="sa-btn sa-btn--ghost" href="/">Start over</a>
+                        <a class="sa-btn sa-btn--ghost" href={homeHref()}>Start over</a>
                     </div>
                 ) : null}
             </div>

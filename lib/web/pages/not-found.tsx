@@ -3,7 +3,7 @@
  * Copyright (C) 2026 Jelius Basumatary <personal@jelius.dev>
  */
 
-import { Shell } from "./_shared";
+import { Shell, homeHref } from "./_shared";
 
 export default function NotFound() {
     return (
@@ -14,7 +14,7 @@ export default function NotFound() {
             subtitle="There's nothing at this address."
         >
             <div class="sa-actions">
-                <a class="sa-btn sa-btn--ghost" href="/">Go to sign in</a>
+                <a class="sa-btn sa-btn--ghost" href={homeHref()}>Go to sign in</a>
             </div>
         </Shell>
     );

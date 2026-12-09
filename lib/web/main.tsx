@@ -8,13 +8,16 @@ import { Loading } from "solid-js";
 import { lazy } from "solid-js";
 import { createRouter } from "@solidjs/router";
 
+// The server mounts the whole SPA under /_selfauth (see the v2 contract).
+const BASE = "/_selfauth";
+
 export const Router = createRouter({
     routes: [
-        { path: "/", component: lazy(() => import("./pages/sign-in")) },
-        { path: "/otp", component: lazy(() => import("./pages/otp")) },
-        { path: "/pow", component: lazy(() => import("./pages/pow")) },
-        { path: "/error", component: lazy(() => import("./pages/error")) },
-        { path: "/blocked", component: lazy(() => import("./pages/blocked")) },
+        { path: BASE, component: lazy(() => import("./pages/sign-in")) },
+        { path: `${BASE}/otp`, component: lazy(() => import("./pages/otp")) },
+        { path: `${BASE}/pow`, component: lazy(() => import("./pages/pow")) },
+        { path: `${BASE}/error`, component: lazy(() => import("./pages/error")) },
+        { path: `${BASE}/blocked`, component: lazy(() => import("./pages/blocked")) },
         { path: "*404", component: lazy(() => import("./pages/not-found")) },
     ],
 });

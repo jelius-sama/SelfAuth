@@ -3,7 +3,7 @@
  * Copyright (C) 2026 Jelius Basumatary <personal@jelius.dev>
  */
 
-// Shared UI + client glue for the SelfAuth flow.
+// Shared UI + client glue for the SelfAuth flow (SelfAuth v2 contract).
 //
 // Lives in pages/ on purpose: the Makefile only runs Babel over pages/*.tsx
 // and main.tsx, so anything containing JSX has to sit there to be compiled.
@@ -11,46 +11,43 @@
 import type { JSX } from "@solidjs/web";
 
 /* ------------------------------------------------------------------
-   API contract (ASSUMED, the server is not written yet)
+   API contract
    ------------------------------------------------------------------ */
 
-// Reserved prefix so we never collide with a proxied service's own /api.
-export const API = "/_selfauth/api";
+// Everything (SPA routes, assets, API) is mounted under this prefix.
+export const BASE = "/_selfauth";
+export const API = `${BASE}/api`;
 
 export const EP = {
-    signIn: `${API}/sign-in`, // POST { username, password }
-    otp: `${API}/otp`,        // POST { code, flow }
-    pow: `${API}/pow`,        // GET -> challenge, POST { flow, challenge, nonce }
+    signIn: `${API}/sign-in`, // POST { email, password }   (?rd= carries the return path)
+    pow: `${API}/pow`,        // GET -> { pow }, POST { challenge, nonce }
+    otp: `${API}/otp`,        // POST { code }
+    logout: `${API}/logout`,  // POST
 } as const;
+
+// The flow token lives in an HttpOnly cookie (selfauth_flow). JS never sees it;
+// the browser attaches it because every request uses credentials: "include".
 
 export type PowChallenge = {
     algorithm: "sha256";
-    challenge: string;  // opaque string issued by the server
+    challenge: string;  // server-issued hex string
     difficulty: number; // required leading zero bits of SHA-256(`${challenge}:${nonce}`)
 };
 
-export type OtpInfo = { hint?: string; };
-
 export type AuthResponse =
-    | { status: "accept"; next: "otp"; otp?: OtpInfo; flow?: string; }
-    | { status: "accept"; next: "pow"; pow: PowChallenge; flow?: string; }
+    | { status: "accept"; next: "otp"; otp?: { hint?: string; }; }
+    | { status: "accept"; next: "pow"; pow: PowChallenge; }
     | { status: "accept"; next: "done"; redirect: string; }
     | { status: "reject"; reason: "generic" | "blocked"; message?: string; reference?: string; };
 
 /* ------------------------------------------------------------------
-   Flow state: what the *previous* step told us to show on the next page.
-   Nothing secret lives here. The cookie is the identity.
+   Small client-side state (nothing secret)
    ------------------------------------------------------------------ */
 
-type Stash = {
-    pow?: PowChallenge;
-    otp?: OtpInfo;
-    flow?: string;
-    message?: string;
-    reference?: string;
-};
+type Stash = { hint?: string; message?: string; reference?: string; };
 
-const STASH_KEY = "selfauth:flow";
+const STASH_KEY = "selfauth:stash";
+const RD_KEY = "selfauth:rd";
 
 export function readStash(): Stash {
     try {
@@ -76,25 +73,49 @@ export function clearStash() {
     }
 }
 
-// Cookie name is an assumption. If the server marks the cookie HttpOnly this
-// returns undefined and we use the `flow` value from the response instead.
-const FLOW_COOKIE = "selfauth_flow";
+/**
+ * Remembers the `?rd=` return path Caddy put on the sign-in URL, so "try
+ * again" / "start over" links can restore it. Returns it for the sign-in POST.
+ * The server sanitises and owns the actual redirect; this is only a round trip.
+ */
+export function captureRd(): string | null {
+    const rd = new URLSearchParams(window.location.search).get("rd");
+    try {
+        if (rd) sessionStorage.setItem(RD_KEY, rd);
+        else sessionStorage.removeItem(RD_KEY);
+    } catch {
+        /* ignore */
+    }
+    return rd;
+}
 
-export function getFlow(): string {
-    const match = document.cookie
-        .split("; ")
-        .find((c) => c.startsWith(`${FLOW_COOKIE}=`));
-    if (match) return decodeURIComponent(match.slice(FLOW_COOKIE.length + 1));
-    return readStash().flow ?? "";
+/** Link back to the sign-in page, keeping `?rd=` when we have one. */
+export function homeHref(): string {
+    let rd: string | null = null;
+    try {
+        rd = sessionStorage.getItem(RD_KEY);
+    } catch {
+        /* ignore */
+    }
+    return rd ? `${BASE}/?rd=${encodeURIComponent(rd)}` : `${BASE}/`;
+}
+
+function clearAll() {
+    clearStash();
+    try {
+        sessionStorage.removeItem(RD_KEY);
+    } catch {
+        /* ignore */
+    }
 }
 
 /* ------------------------------------------------------------------
-   Network + response routing (steps 1.3 to 1.5 of the flow)
+   Network + response routing
    ------------------------------------------------------------------ */
 
-function isPow(v: any): v is PowChallenge {
+export function isPow(v: any): v is PowChallenge {
     return (
-        v &&
+        !!v &&
         v.algorithm === "sha256" &&
         typeof v.challenge === "string" &&
         Number.isInteger(v.difficulty) &&
@@ -103,22 +124,20 @@ function isPow(v: any): v is PowChallenge {
     );
 }
 
-export { isPow };
-
-function isAuthResponse(v: any): v is AuthResponse {
+export function isAuthResponse(v: any): v is AuthResponse {
     if (!v || typeof v !== "object") return false;
     if (v.status === "reject") return v.reason === "generic" || v.reason === "blocked";
     if (v.status !== "accept") return false;
-    if (v.next === "otp") return true;
-    if (v.next === "pow") return isPow(v.pow);
+    if (v.next === "otp" || v.next === "pow") return true;
     if (v.next === "done") return typeof v.redirect === "string";
     return false;
 }
 
 /**
- * POSTs JSON with credentials. Resolves to a validated AuthResponse, or null
- * when the server answered with something we do not understand.
- * Rejects only when the server could not be reached at all.
+ * POSTs JSON with cookies. Resolves to a validated AuthResponse, or null when
+ * the body is not one we understand (the HTTP status is deliberately ignored,
+ * the contract says the JSON body is what matters). Rejects only when the
+ * server could not be reached.
  */
 export async function postJson(url: string, body: unknown): Promise<AuthResponse | null> {
     const res = await fetch(url, {
@@ -151,36 +170,37 @@ type Navigate = (to: string, options?: { replace?: boolean; }) => void;
 export function applyResponse(res: AuthResponse | null, navigate: Navigate) {
     if (!res) {
         writeStash({ message: "SelfAuth sent a response this page does not understand." });
-        navigate("/error", { replace: true });
+        navigate(`${BASE}/error`, { replace: true });
         return;
     }
 
     if (res.status === "reject") {
         writeStash({ message: res.message, reference: res.reference });
-        navigate(res.reason === "blocked" ? "/blocked" : "/error", { replace: true });
+        navigate(res.reason === "blocked" ? `${BASE}/blocked` : `${BASE}/error`, { replace: true });
         return;
     }
 
     if (res.next === "otp") {
-        writeStash({ otp: res.otp, flow: res.flow });
-        navigate("/otp", { replace: true });
+        writeStash({ hint: res.otp?.hint });
+        navigate(`${BASE}/otp`, { replace: true });
     } else if (res.next === "pow") {
-        writeStash({ pow: res.pow, flow: res.flow });
-        navigate("/pow", { replace: true });
+        clearStash();
+        navigate(`${BASE}/pow`, { replace: true });
     } else {
         const target = safeRedirect(res.redirect);
-        clearStash();
+        clearAll();
         if (target) {
             window.location.replace(target);
         } else {
             writeStash({ message: "SelfAuth returned an invalid redirect." });
-            navigate("/error", { replace: true });
+            navigate(`${BASE}/error`, { replace: true });
         }
     }
 }
 
 /* ------------------------------------------------------------------
    Proof of work, solved in an inline Web Worker so the UI never freezes.
+   (The server CSP allows `worker-src blob:` for exactly this.)
    ------------------------------------------------------------------ */
 
 const WORKER_SRC = `

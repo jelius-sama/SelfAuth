@@ -15,12 +15,12 @@ Generated: `2026-12-09 16:16:03 UTC` from live server at `http://localhost:8080`
 | Area | Old Draft / Assumption | Authoritative Server Behaviour (v2) |
 |---|---|---|
 | **Architecture** | SelfAuth acts as an HTTP reverse proxy / gateway | **Caddy is the gateway** using `forward_auth`. SelfAuth never proxies upstream traffic. |
-| **Sign-in payload key** | `{"username": "...", "password": "..."}` | **MUST send `"email"`**: `{"email": "...", "password": "..."}`. Sending `"username"` returns HTTP `400`. *(Server matches either `users.email` or `users.username` against the `"email"` value, but the JSON key is strictly `"email"`.)* |
+| **Sign-in payload key** | `{"username": "...", "password": "..."}` | **MUST send `"email"`**: `{"email": "...", "password": "..."}`. Sending `"username"` returns HTTP `400`. |
 | **SPA route prefix** | `/`, `/pow`, `/otp`, `/error`, `/blocked` | Mounted strictly under **`/_selfauth/*`**: `/_selfauth/`, `/_selfauth/pow`, `/_selfauth/otp`, `/_selfauth/error`, `/_selfauth/blocked` (plus `/_selfauth`). |
 | **Static asset prefix** | `./styles.css`, `./main.js`, `./chunks/*` | Mounted automatically at **`/_selfauth/static/*`** (e.g. `/_selfauth/static/main.js`, `/_selfauth/static/styles.css`, `/_selfauth/static/chunks/...`). Point `index.html` and esbuild `--public-path` to `/_selfauth/static/`. |
 | **Validation endpoint** | Implicit gateway interception | `GET /_selfauth/api/validate` (called by Caddy `forward_auth`, not by the SPA). |
-| **Logout endpoint** | Not specified | `POST /_selfauth/api/logout` (supports empty body or `{"scope": "current" \| "all"}`). |
-| **OTP mechanism** | TOTP (authenticator app) | **Email OTP** (6-digit numeric code, 5-minute TTL, max 5 guesses per challenge). TOTP is not enabled. |
+| **Logout endpoint** | Not specified | `POST /_selfauth/api/logout` (supports empty body or `{"scope": "current" \| "all"}`). Does not matter for SelfAuth yet frontend, mostly for the downstream service (planned). |
+| **OTP mechanism** | TOTP (authenticator app) | **Email OTP** (6-digit numeric code, 5-minute TTL, max 5 guesses per challenge). TOTP is not enabled, support is planned for a future version. |
 | **Step-up entry** | Only entered after `/sign-in` | `/_selfauth/api/validate` can redirect an already-logged-in SSO user **directly** to `/_selfauth/pow` or `/_selfauth/otp` with an `HttpOnly` `selfauth_flow` cookie set (no `sessionStorage` state). Therefore `/pow` and `/otp` **must work on cold load** and **`flow` in the JSON body is optional** when the cookie is present. |
 | **Return URL (`rd`)** | Unspecified | Caddy redirects browsers to `/_selfauth/?rd=<encoded-path>`. Keep `?rd=...` intact on the URL when calling `POST /_selfauth/api/sign-in` — the server extracts `rd` from `Referer` (or `?rd=` on the POST URL itself). |
 | **Error/Block query params** | Unspecified | Direct redirects from `/_selfauth/api/validate` pass `/_selfauth/blocked?ref=<reference>` and `/_selfauth/error?reason=forbidden`. |

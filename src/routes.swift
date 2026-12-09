@@ -64,17 +64,21 @@ internal var HandleRegistry:
                     continue
                 }
 
-                let len = asset.len
-                let mime = asset.mime
+                let rawPath = Swift.String(cString: path)
+                if rawPath == "/index.html" {
+                    continue
+                }
 
-                routes[string.new(path), default: [:]][.GET] = { r in
+                routes[string.new("/_selfauth/static" + rawPath), default: [:]][.GET] = { r in
                     guard let req = r?.assumingMemoryBound(to: Request.self).pointee,
                         let ctx = req.Context
                     else {
                         return result.err("empty request pointer received")
                     }
 
-                    Server.staticBytes(ctx, 200, data, len, mime)
+                    Server.setHeader(ctx, "X-Content-Type-Options", "nosniff")
+                    Server.setHeader(ctx, "Cache-Control", "public, max-age=3600")
+                    Server.staticBytes(ctx, 200, data, asset.len, asset.mime)
                     return result.ok_ptr(nil)
                 }
             }

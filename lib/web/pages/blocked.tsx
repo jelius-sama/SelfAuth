@@ -3,10 +3,12 @@
  * Copyright (C) 2026 Jelius Basumatary <personal@jelius.dev>
  */
 
-import { readStash, Shell } from "./_shared";
+import { Shell, readStash } from "./_shared";
 
 export default function Blocked() {
-    const { message, reference } = readStash();
+    const stash = readStash();
+    // Gateway redirect: /_selfauth/blocked?ref=<reference>; API rejects use the stash.
+    const reference = new URLSearchParams(window.location.search).get("ref") ?? stash.reference;
 
     return (
         <Shell
@@ -14,7 +16,7 @@ export default function Blocked() {
             tone="red"
             title="Access blocked"
             subtitle={
-                message ??
+                stash.message ??
                 "SelfAuth has blocked this request. Trying again won't change that. Contact the administrator if you think this is a mistake."
             }
         >

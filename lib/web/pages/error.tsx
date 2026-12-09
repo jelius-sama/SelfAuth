@@ -3,10 +3,38 @@
  * Copyright (C) 2026 Jelius Basumatary <personal@jelius.dev>
  */
 
-import { clearStash, readStash, Shell } from "./_shared";
+import { EP, Shell, clearStash, homeHref, readStash } from "./_shared";
 
 export default function ErrorPage() {
     const { message, reference } = readStash();
+    // Gateway redirect for a signed-in user without access: /_selfauth/error?reason=forbidden
+    const forbidden = new URLSearchParams(window.location.search).get("reason") === "forbidden";
+
+    const switchAccount = async () => {
+        try {
+            await fetch(EP.logout, { method: "POST", credentials: "include" });
+        } catch {
+            /* go to sign-in regardless */
+        }
+        window.location.assign(homeHref());
+    };
+
+    if (forbidden) {
+        return (
+            <Shell
+                icon="ban"
+                tone="peach"
+                title="No access"
+                subtitle="You're signed in, but your account isn't allowed to use this service."
+            >
+                <div class="sa-actions">
+                    <button class="sa-btn" type="button" onClick={switchAccount}>
+                        Sign out and switch account
+                    </button>
+                </div>
+            </Shell>
+        );
+    }
 
     return (
         <Shell
@@ -21,7 +49,7 @@ export default function ErrorPage() {
                 </p>
             ) : null}
             <div class="sa-actions">
-                <a class="sa-btn" href="/" onClick={() => clearStash()}>Try again</a>
+                <a class="sa-btn" href={homeHref()} onClick={() => clearStash()}>Try again</a>
             </div>
         </Shell>
     );
