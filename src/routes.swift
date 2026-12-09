@@ -10,7 +10,6 @@ import Shim
 
 private var isHandleRegistryInitialized: Swift.Bool = false
 private var isDynamicRegistryInitialized: Swift.Bool = false
-private var isWildcardRegistryInitialized: Swift.Bool = false
 
 internal var HandleRegistry:
     Dictionary<String, Dictionary<Method, (Optional<UnsafeMutableRawPointer>) -> Result>> = {
@@ -19,10 +18,18 @@ internal var HandleRegistry:
         var routes:
             Dictionary<String, Dictionary<Method, (Optional<UnsafeMutableRawPointer>) -> Result>> =
                 [
-                    // TODO: Depending on auth state of the user we may need to forward this request to downstream service
-                    string.new("/"): [
-                        Method.GET: Handler.web.home,
-                        Method.POST: TestHandler.post,  // or Handler.test.post (from import Handler, uses C header through modulemap)
+                    // SPA entry routes (all serve index.html; SolidJS handles client routing)
+                    string.new("/_selfauth"): [
+                        Method.GET: Handler.web.home
+                    ],
+                    string.new("/_selfauth/"): [
+                        Method.GET: Handler.web.home
+                    ],
+                    string.new("/_selfauth/pow"): [
+                        Method.GET: Handler.web.home
+                    ],
+                    string.new("/_selfauth/otp"): [
+                        Method.GET: Handler.web.home
                     ],
                     string.new("/_selfauth/error"): [
                         Method.GET: Handler.web.error
@@ -30,14 +37,23 @@ internal var HandleRegistry:
                     string.new("/_selfauth/blocked"): [
                         Method.GET: Handler.web.blocked
                     ],
+
+                    // Auth API
+                    string.new("/_selfauth/api/validate"): [
+                        Method.GET: Handler.auth.validateClient
+                    ],
                     string.new("/_selfauth/api/sign-in"): [
                         Method.POST: Handler.auth.signIn
                     ],
-                    string.new("/_selfauth/api/otp"): [
-                        Method.POST: TestHandler.post
-                    ],
                     string.new("/_selfauth/api/pow"): [
-                        Method.POST: TestHandler.post
+                        Method.GET: Handler.auth.getPoWChallenge,
+                        Method.POST: Handler.auth.validatePoWChallenge,
+                    ],
+                    string.new("/_selfauth/api/otp"): [
+                        Method.POST: Handler.auth.verifyOtp
+                    ],
+                    string.new("/_selfauth/api/logout"): [
+                        Method.POST: Handler.auth.logout
                     ],
                 ]
 
@@ -58,7 +74,7 @@ internal var HandleRegistry:
                         return result.err("empty request pointer received")
                     }
 
-                    Server.static_bytes(ctx, 200, data, len, mime)
+                    Server.staticBytes(ctx, 200, data, len, mime)
                     return result.ok_ptr(nil)
                 }
             }
@@ -74,7 +90,7 @@ internal var DynamicHandleRegistry: Array<DynamicRouteHandle> = {
         DynamicRouteHandle(
             Path: string.new("/api/{test}/handler"),
             Method: [
-                Method.GET: TestHandler.get  // or Handler.test.post (from import Handler, uses C header through modulemap)
+                Method.GET: TestHandler.get
             ])
     ]
 }()

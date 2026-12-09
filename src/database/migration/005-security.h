@@ -1,6 +1,6 @@
 /*
- * SPDX-License-Identifier: AGPL-3.0-or-later
- * Copyright (C) 2026 Jelius Basumatary <personal@jelius.dev>
+- SPDX-License-Identifier: AGPL-3.0-or-later
+- Copyright (C) 2026 Jelius Basumatary <personal@jelius.dev>
  */
 
 #ifndef SECURITY_MIGRATION_005_
@@ -24,7 +24,8 @@ static const char *SECURITY_MIGRATION_005 =
     "    CHECK (ip IS NOT NULL OR user_id IS NOT NULL)\n"
     ") STRICT;\n"
     "CREATE INDEX idx_blocks_ip   ON blocks(ip)      WHERE ip IS NOT NULL;\n"
-    "CREATE INDEX idx_blocks_user ON blocks(user_id) WHERE user_id IS NOT NULL;\n"
+    "CREATE INDEX idx_blocks_user ON blocks(user_id) WHERE user_id IS NOT "
+    "NULL;\n"
     "\n"
     "CREATE TABLE auth_events (\n"
     "    id              INTEGER PRIMARY KEY,\n"
@@ -32,11 +33,14 @@ static const char *SECURITY_MIGRATION_005 =
     "    kind            TEXT    NOT NULL CHECK (kind IN (\n"
     "                        'sign_in_ok', 'sign_in_fail',\n"
     "                        'pow_issued', 'pow_ok', 'pow_fail',\n"
-    "                        'otp_ok', 'otp_fail',\n"
+    "                        'otp_issued', 'otp_ok', 'otp_fail',\n"
     "                        'blocked', 'logout', 'session_revoked')),\n"
-    "    user_id         INTEGER REFERENCES users(id)      ON DELETE SET NULL,\n"
-    "    flow_id         INTEGER REFERENCES auth_flows(id) ON DELETE SET NULL,\n"
-    "    service_id      INTEGER REFERENCES services(id)   ON DELETE SET NULL,\n"
+    "    user_id         INTEGER REFERENCES users(id)      ON DELETE SET "
+    "NULL,\n"
+    "    flow_id         INTEGER REFERENCES auth_flows(id) ON DELETE SET "
+    "NULL,\n"
+    "    service_id      INTEGER REFERENCES services(id)   ON DELETE SET "
+    "NULL,\n"
     "    username_tried  TEXT,\n"
     "    ip              TEXT,\n"
     "    user_agent      TEXT,\n"

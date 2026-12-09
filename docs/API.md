@@ -11,7 +11,7 @@ Scope: the *interface*. The client is only UI. Every security decision (credenti
 | Item | Value |
 |---|---|
 | Base path | `/_selfauth/api` (reserved; never forwarded upstream) |
-| Transport | HTTPS only. The PoW solver uses `crypto.subtle`, which needs a secure context |
+| Transport | HTTPS and localhost only. The PoW solver uses `crypto.subtle`, which needs a secure context |
 | Format | Request and response bodies are UTF-8 JSON, `Content-Type: application/json` |
 | Credentials | Client sends every request with `credentials: "include"` (cookies attached) |
 | HTTP status | **The client ignores it and branches on the JSON body only.** Use meaningful statuses anyway (200 / 401 / 403 / 429) but *always* return a valid JSON body, including on rejects |
@@ -54,7 +54,7 @@ type PowChallenge = {
 | Field | Meaning |
 |---|---|
 | `next` | What the client must do next (see table below) |
-| `otp.hint` | Optional line shown under the OTP title, e.g. "Open your authenticator app". Plain text, rendered as text (never HTML) |
+| `otp.hint` | Optional line shown under the OTP title, e.g. "Check registered email for the OTP". Plain text, rendered as text (never HTML) |
 | `flow` | Echo of the flow token, required if `selfauth_flow` is `HttpOnly` |
 | `redirect` | Absolute `http(s)` URL or same-origin path to send the user to. Server must only emit hosts it owns/allowlists. The client only blocks non-http(s) schemes |
 | `message` | Optional text shown on `/error` or `/blocked`. Plain text. Do not leak whether a username exists |
@@ -84,10 +84,9 @@ Step 1.2 / 1.3. Verifies credentials, creates the flow, sets `selfauth_flow`.
 Request:
 
 ```json
-{ "username": "jelius", "password": "••••••••" }
+{ "email": "user@jelius.dev", "password": "••••••••" }
 ```
 
-- `username` is trimmed by the client. The server should treat it case-insensitively and accept the user's email as well if desired.
 - The server derives the target service from the `Host` header (and whatever original URL it captured when it intercepted the request). The client sends no target.
 
 Responses (all as `AuthResponse`):
@@ -183,7 +182,7 @@ Required steps come from the service resolved from `Host` (e.g. the admin dashbo
 
 - Password verification (Argon2id), constant-time comparisons, identical responses for unknown vs wrong credentials.
 - Rate limiting, soft lockout, and hard blocks (the source of `reason:"blocked"`).
-- TOTP verification with replay protection (reject a time step already used).
+- OTP verification with replay protection (reject a time step already used).
 - Flow expiry, single-use challenges, binding challenge → flow → user.
 - CSRF: cookies are `SameSite=Lax` and bodies are JSON, but also check `Origin`/`Host` on the POST endpoints and require `Content-Type: application/json`.
 - Redirect allowlist: only emit `redirect` values for hosts in the `services` table.
@@ -220,5 +219,4 @@ See `migrations/` (SQLite, STRICT tables, unix-epoch integers).
 
 - **Q1: soft rejects.** Today any wrong password or OTP code ends on `/error`. If you want an in-place retry on the form, add `{"status":"reject","reason":"invalid","message":"…"}`. The client would then show the message inline on `/` or `/otp` instead of navigating away. Needs a client change.
 - **Q2: PoW difficulty source.** Per service (`services.pow_difficulty`) with an optional bump after failed attempts?
-- **Q3: OTP length / method.** Fixed 6-digit TOTP assumed. If recovery codes are wanted, add a table and a toggle on `/otp`.
 - **Q4: flow token cookie scope.** Host-only (default) vs `Domain=.jelius.dev`. Host-only is tighter; the `selfauth_auth` cookie is the one that must be parent-domain.

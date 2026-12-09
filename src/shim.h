@@ -36,10 +36,13 @@ typedef struct {
     void (*json)(HttpRequest *, uint16_t, const void *, size_t);
     void (*text)(HttpRequest *, uint16_t, const char *);
     void (*bytes)(HttpRequest *, uint16_t, const void *, size_t, const char *);
-    void (*static_bytes)(HttpRequest *, uint16_t, const void *, size_t,
-                         const char *);
+    void (*staticBytes)(HttpRequest *, uint16_t, const void *, size_t,
+                        const char *);
     void (*html)(HttpRequest *, uint16_t, const char *);
     String (*query)(HttpRequest *req, const char *);
+    String (*header)(HttpRequest *, const char *name);
+    void (*setHeader)(HttpRequest *, const char *name, const char *value);
+    void (*addHeader)(HttpRequest *, const char *name, const char *value);
 } ServerNamespace;
 
 Result parse_dynamic_path(String, String);

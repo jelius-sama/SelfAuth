@@ -3,9 +3,9 @@
  * Copyright (C) 2026 Jelius Basumatary <personal@jelius.dev>
  */
 
-protocol UtilNamespace {
-    static func ensureDirectoryExists(_ dirPath: Swift.String)
-    static func resolveWorkingDirectory() -> Swift.String
-}
+import Util
 
-enum Util: UtilNamespace {}
+protocol SwiftUtilNamespace {
+    func ensureDirectoryExists(_ dirPath: Swift.String)
+    func resolveWorkingDirectory() -> Swift.String
+}

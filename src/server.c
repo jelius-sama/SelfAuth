@@ -132,8 +132,14 @@ static inline void server_send_data(HttpRequest *req, uint16_t status,
     if (len)
         memcpy(copy, data, len);
 
-    fio_http_write(fio_req, .buf = copy, .len = len, .finish = 1,
-                   .dealloc = free);
+    if (len > 0) {
+        fio_http_write(fio_req, .buf = copy, .len = len, .finish = 1,
+                       .dealloc = free);
+    } else {
+        fio_http_write(fio_req, .buf = NULL, .len = len, .finish = 1,
+                       .dealloc = free);
+        free(copy);
+    }
 }
 
 static inline void server_send_json(HttpRequest *req, uint16_t status,
@@ -252,13 +258,93 @@ static inline String server_get_query_param(HttpRequest *req, const char *key) {
     return (String){NULL, 0};
 }
 
+static size_t header_name_to_lower(const char *name, char *out,
+                                   size_t out_cap) {
+    size_t len = 0;
+    while (name[len] != '\0' && len + 1 < out_cap) {
+        out[len] = (char)tolower((unsigned char)name[len]);
+        len++;
+    }
+    out[len] = '\0';
+    return len;
+}
+
+String server_get_header(HttpRequest *ctx, const char *name) {
+    String empty = {.data = NULL, .len = 0};
+    if (!ctx || !name || !name[0]) {
+        return empty;
+    }
+
+    fio_http_s *h = (fio_http_s *)ctx;
+
+    char lower[128];
+    size_t name_len = header_name_to_lower(name, lower, sizeof(lower));
+    if (name_len == 0) {
+        return empty;
+    }
+
+    fio_str_info_s val =
+        fio_http_request_header(h, FIO_STR_INFO2(lower, name_len), 0);
+    if ((!val.buf || val.len == 0) && name_len == 4 &&
+        memcmp(lower, "host", 4) == 0) {
+        val = fio_http_request_header(h, FIO_STR_INFO2("host", 4), 0);
+    }
+
+    // Owned copy matching Server.query so Swift frees it with
+    // string.destroy(&raw)
+    char *copy = (char *)malloc(val.len + 1);
+    if (!copy) {
+        return empty;
+    }
+    memcpy(copy, val.buf, val.len);
+    copy[val.len] = '\0';
+    return (String){.data = copy, .len = val.len};
+}
+
+void server_set_header(HttpRequest *ctx, const char *name, const char *value) {
+    if (!ctx || !name || !name[0] || !value) {
+        return;
+    }
+
+    fio_http_s *h = (fio_http_s *)ctx;
+
+    char lower[128];
+    size_t name_len = header_name_to_lower(name, lower, sizeof(lower));
+    if (name_len == 0) {
+        return;
+    }
+
+    fio_http_response_header_set(h, FIO_STR_INFO2(lower, name_len),
+                                 FIO_STR_INFO2((char *)value, strlen(value)));
+}
+
+void server_add_header(HttpRequest *ctx, const char *name, const char *value) {
+    if (!ctx || !name || !name[0] || !value) {
+        return;
+    }
+
+    fio_http_s *h = (fio_http_s *)ctx;
+
+    char lower[128];
+    size_t name_len = header_name_to_lower(name, lower, sizeof(lower));
+    if (name_len == 0) {
+        return;
+    }
+
+    fio_http_response_header_add(h, FIO_STR_INFO2(lower, name_len),
+                                 FIO_STR_INFO2((char *)value, strlen(value)));
+}
+
 const ServerNamespace Server = {
     .start = server_start,
     .periodicSchedular = server_schedule_periodic,
     .json = server_send_json,
     .text = server_send_text,
     .bytes = server_send_bytes,
-    .static_bytes = server_send_static_bytes,
+    .staticBytes = server_send_static_bytes,
     .html = server_send_html,
     .query = server_get_query_param,
+    .header = server_get_header,
+    .addHeader = server_add_header,
+    .setHeader = server_set_header,
 };

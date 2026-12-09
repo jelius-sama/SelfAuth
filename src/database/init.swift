@@ -6,6 +6,7 @@
 import EmbeddedGlibc
 import SQLite
 import Cutil
+import Util
 
 private func configureDatabase(_ db: OpaquePointer) {
     sqlite3_busy_timeout(db, 5000)
@@ -54,7 +55,7 @@ private func configureDatabase(_ db: OpaquePointer) {
 
     Util.ensureDirectoryExists(dbDir)
 
-    let dbPath = "\(dbDir)/zaimu.sqlite"
+    let dbPath = "\(dbDir)/selfauth.sqlite"
 
     var db: Optional<OpaquePointer> = nil
     let openResult = sqlite3_open(dbPath, &db)

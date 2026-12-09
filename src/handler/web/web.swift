@@ -26,7 +26,16 @@ private func getIndexHTML(r: Optional<UnsafeMutableRawPointer>) -> Result {
         return result.err("index.html not found in web bundle")
     }
 
-    Server.static_bytes(ctx, 200, data, asset.len, asset.mime)
+    Server.setHeader(
+        ctx,
+        "Content-Security-Policy",
+        "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; worker-src blob:; frame-ancestors 'none'; base-uri 'self'"
+    )
+    Server.setHeader(ctx, "X-Content-Type-Options", "nosniff")
+    Server.setHeader(ctx, "Referrer-Policy", "same-origin")
+    Server.setHeader(ctx, "Cache-Control", "no-store")
+
+    Server.staticBytes(ctx, 200, data, asset.len, asset.mime)
     return result.ok_ptr(nil)
 }
 

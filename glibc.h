@@ -23,8 +23,7 @@
 #include <unistd.h>
 // IWYU pragma: end_exports
 
-static inline int zaimu_errno(void) { return errno; }
-
-static inline void zaimu_set_errno(int err) { errno = err; }
+static inline int swift_errno(void) { return errno; }
+static inline void swift_set_errno(int err) { errno = err; }
 
 #endif // EMBEDDED_GLIBC_H_

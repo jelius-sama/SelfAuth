@@ -4,9 +4,390 @@
  */
 
 import Handler
+import Cutil
+import SQLite
+import Shim
+import Util
+
+let sqliteTransient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+
+enum AuthCookieName {
+    static let flow: Swift.String = "selfauth_flow"
+    static let auth: Swift.String = "selfauth_auth"
+}
+
+enum AuthTTL {
+    static let flowSeconds: Swift.Int64 = 10 * 60  // 10 minutes
+    static let powSeconds: Swift.Int64 = 5 * 60  // 5 minutes
+    static let otpSeconds: Swift.Int64 = 5 * 60  // 5 minutes
+    static let sessionSeconds: Swift.Int64 = 7 * 24 * 3600  // 7 days
+}
+
+enum AuthCrypto {
+    private static let hexChars: Array<Swift.UInt8> = Array("0123456789abcdef".utf8)
+
+    static func toHex(_ bytes: Array<Swift.UInt8>) -> Swift.String {
+        var out: Array<Swift.UInt8> = Array.init()
+        out.reserveCapacity(bytes.count * 2)
+        for b in bytes {
+            out.append(hexChars[Swift.Int(b >> 4)])
+            out.append(hexChars[Swift.Int(b & 0x0F)])
+        }
+        return Swift.String(decoding: out, as: UTF8.self)
+    }
+
+    static func randomBytes(_ count: Swift.Int) -> Optional<Array<Swift.UInt8>> {
+        var buf = Array<Swift.UInt8>(repeating: 0, count: count)
+        let ok = buf.withUnsafeMutableBufferPointer { ptr in
+            Util.checksum.randomBytes(ptr.baseAddress, count)
+        }
+        return ok == 1 ? buf : nil
+    }
+
+    /// 256-bit cryptographically random token encoded as 64 lowercase hex chars.
+    static func randomTokenHex(byteCount: Swift.Int = 32) -> Optional<Swift.String> {
+        guard let bytes = randomBytes(byteCount) else {
+            return nil
+        }
+        return toHex(bytes)
+    }
+
+    /// 6-digit zero-padded numeric OTP using unbiased rejection sampling over RAND_bytes.
+    static func randomOtpCode() -> Optional<Swift.String> {
+        // Rejection threshold: largest multiple of 1_000_000 below 2^32 (4_294_000_000)
+        let limit: Swift.UInt32 = 4_294_000_000
+        while true {
+            guard let bytes = randomBytes(4) else {
+                return nil
+            }
+            let val: Swift.UInt32 =
+                (Swift.UInt32(bytes[0]) << 24)
+                | (Swift.UInt32(bytes[1]) << 16)
+                | (Swift.UInt32(bytes[2]) << 8)
+                | Swift.UInt32(bytes[3])
+            if val < limit {
+                let code = val % 1_000_000
+                var s = Swift.String(code)
+                while s.count < 6 {
+                    s = "0" + s
+                }
+                return s
+            }
+        }
+    }
+
+    static func sha256Raw(_ bytes: Array<Swift.UInt8>) -> Optional<Array<Swift.UInt8>> {
+        var digest = Array<Swift.UInt8>(repeating: 0, count: 32)
+        let ok = bytes.withUnsafeBufferPointer { inPtr in
+            digest.withUnsafeMutableBufferPointer { outPtr in
+                Util.checksum.sha256Raw(inPtr.baseAddress, inPtr.count, outPtr.baseAddress)
+            }
+        }
+        return ok == 1 ? digest : nil
+    }
+
+    static func sha256Raw(_ s: Swift.String) -> Optional<Array<Swift.UInt8>> {
+        return sha256Raw(Array(s.utf8))
+    }
+
+    static func sha256Hex(_ s: Swift.String) -> Optional<Swift.String> {
+        guard let raw = sha256Raw(s) else {
+            return nil
+        }
+        return toHex(raw)
+    }
+
+    static func constantTimeEqual(_ a: Array<Swift.UInt8>, _ b: Array<Swift.UInt8>) -> Swift.Bool {
+        guard a.count == b.count else {
+            return false
+        }
+        if a.isEmpty {
+            return true
+        }
+        return a.withUnsafeBufferPointer { pa in
+            b.withUnsafeBufferPointer { pb in
+                Util.checksum.consttimeEqual(pa.baseAddress, pb.baseAddress, pa.count) == 1
+            }
+        }
+    }
+
+    static func constantTimeEqualStrings(_ a: Swift.String, _ b: Swift.String) -> Swift.Bool {
+        return constantTimeEqual(Array(a.utf8), Array(b.utf8))
+    }
+
+    /// Formats a salted SHA-256 password string: "$sha256$<32-hex-salt>$<64-hex-digest>".
+    static func hashPassword(_ password: Swift.String) -> Optional<Swift.String> {
+        guard let salt = randomTokenHex(byteCount: 16),
+            let digest = sha256Hex(salt + ":" + password)
+        else {
+            return nil
+        }
+        return "$sha256$\(salt)$\(digest)"
+    }
+
+    /// Verifies "$sha256$<salt>$<digest>" or a bare 64-char hex sha256(password) in constant time.
+    static func verifyPassword(_ password: Swift.String, storedHash: Swift.String) -> Swift.Bool {
+        if storedHash.hasPrefix("$sha256$") {
+            let parts = storedHash.split(separator: "$", omittingEmptySubsequences: true)
+            guard parts.count == 3, parts[0] == "sha256" else {
+                return false
+            }
+            let salt = Swift.String(parts[1])
+            let expectedHex = Swift.String(parts[2])
+            guard let actualHex = sha256Hex(salt + ":" + password) else {
+                return false
+            }
+            return constantTimeEqualStrings(actualHex, expectedHex)
+        }
+
+        if storedHash.count == 64 {
+            guard let actualHex = sha256Hex(password) else {
+                return false
+            }
+            return constantTimeEqualStrings(actualHex, storedHash.lowercased())
+        }
+
+        return false
+    }
+
+    /// Verifies SHA-256("<challenge>:<nonce>") has at least `difficulty` leading zero bits.
+    static func verifyPow(
+        challenge: Swift.String,
+        nonce: Swift.String,
+        difficulty: Swift.Int
+    ) -> Swift.Bool {
+        guard difficulty >= 0 && difficulty <= 40, !nonce.isEmpty else {
+            return false
+        }
+        for b in nonce.utf8 {
+            if b < 0x30 || b > 0x39 {
+                return false
+            }
+        }
+        guard let digest = sha256Raw("\(challenge):\(nonce)") else {
+            return false
+        }
+        if difficulty == 0 {
+            return true
+        }
+
+        var zeroBits: Swift.Int = 0
+        for byte in digest {
+            if byte == 0 {
+                zeroBits += 8
+            } else {
+                zeroBits += byte.leadingZeroBitCount
+                break
+            }
+            if zeroBits >= difficulty {
+                return true
+            }
+        }
+        return zeroBits >= difficulty
+    }
+}
+
+enum AuthHelpers {
+    static func sqliteErrorMessage(_ db: OpaquePointer) -> Swift.String {
+        if let errPtr = sqlite3_errmsg(db) {
+            return Swift.String(cString: errPtr)
+        }
+        return "unknown sqlite error"
+    }
+
+    static func escapeJSON(_ s: Swift.String) -> Swift.String {
+        var out: Swift.String = ""
+        out.reserveCapacity(s.utf8.count)
+        for scalar in s.unicodeScalars {
+            switch scalar.value {
+            case 0x22: out.append("\\\"")
+            case 0x5C: out.append("\\\\")
+            case 0x08: out.append("\\b")
+            case 0x0C: out.append("\\f")
+            case 0x0A: out.append("\\n")
+            case 0x0D: out.append("\\r")
+            case 0x09: out.append("\\t")
+            case 0x00..<0x20:
+                let hex = Swift.String(scalar.value, radix: 16, uppercase: false)
+                out.append(hex.count == 1 ? "\\u000\(hex)" : "\\u00\(hex)")
+            default:
+                out.unicodeScalars.append(scalar)
+            }
+        }
+        return out
+    }
+
+    /// Extracts a named cookie from a raw Cookie header ("a=1; selfauth_flow=abc").
+    static func parseCookie(_ cookieHeader: Optional<Swift.String>, name: Swift.String)
+        -> Optional<Swift.String>
+    {
+        guard let header = cookieHeader, !header.isEmpty else {
+            return nil
+        }
+        for part in header.split(separator: ";") {
+            var trimmed = part
+            while trimmed.first == " " || trimmed.first == "\t" {
+                trimmed = trimmed.dropFirst()
+            }
+            guard let eqIdx = trimmed.firstIndex(of: "=") else {
+                continue
+            }
+            let k = trimmed[..<eqIdx]
+            if k == name {
+                var val = trimmed[trimmed.index(after: eqIdx)...]
+                while val.last == " " || val.last == "\t" {
+                    val = val.dropLast()
+                }
+                return Swift.String(val)
+            }
+        }
+        return nil
+    }
+
+    static func buildFlowCookie(_ token: Swift.String, maxAge: Swift.Int64 = AuthTTL.flowSeconds)
+        -> Swift.String
+    {
+        return
+            "\(AuthCookieName.flow)=\(token); Path=/; Max-Age=\(maxAge); HttpOnly; Secure; SameSite=Lax"
+    }
+
+    static func clearFlowCookie() -> Swift.String {
+        return "\(AuthCookieName.flow)=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"
+    }
+
+    static func buildAuthCookie(
+        _ token: Swift.String,
+        domain: Swift.String = ".jelius.dev",
+        maxAge: Swift.Int64 = AuthTTL.sessionSeconds
+    ) -> Swift.String {
+        if domain.isEmpty || domain == "localhost" {
+            return
+                "\(AuthCookieName.auth)=\(token); Path=/; Max-Age=\(maxAge); HttpOnly; Secure; SameSite=Lax"
+        }
+        return
+            "\(AuthCookieName.auth)=\(token); Domain=\(domain); Path=/; Max-Age=\(maxAge); HttpOnly; Secure; SameSite=Lax"
+    }
+
+    static func clearAuthCookie(domain: Swift.String = ".jelius.dev") -> Swift.String {
+        if domain.isEmpty || domain == "localhost" {
+            return "\(AuthCookieName.auth)=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"
+        }
+        return
+            "\(AuthCookieName.auth)=; Domain=\(domain); Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"
+    }
+
+    /// Ensures a post-login redirect path is a safe relative URI ("/...") and not protocol-relative ("//...").
+    static func sanitizeReturnPath(_ raw: Optional<Swift.String>) -> Swift.String {
+        guard let raw, !raw.isEmpty else {
+            return "/"
+        }
+        guard raw.hasPrefix("/"), !raw.hasPrefix("//"), !raw.hasPrefix("/\\") else {
+            return "/"
+        }
+        for scalar in raw.unicodeScalars {
+            if scalar.value < 0x20 || scalar.value == 0x7F {
+                return "/"
+            }
+        }
+        return raw
+    }
+
+    /// Checks Origin header against Host on state-changing POST endpoints.
+    static func isValidOrigin(origin: Optional<Swift.String>, host: Optional<Swift.String>)
+        -> Swift.Bool
+    {
+        guard let host, !host.isEmpty else {
+            return false
+        }
+        // Same-origin browser POSTs include Origin; if absent, reject unless curl/non-browser policy allows it.
+        guard let origin, !origin.isEmpty else {
+            return false
+        }
+        let expectedHttps = "https://\(host.lowercased())"
+        let expectedHttp = "http://\(host.lowercased())"
+        let lowerOrigin = origin.lowercased()
+        return lowerOrigin == expectedHttps || lowerOrigin == expectedHttp
+    }
+
+    static func bindBlob(_ stmt: OpaquePointer, _ index: Swift.Int32, _ bytes: Array<Swift.UInt8>)
+        -> Swift.Int32
+    {
+        return bytes.withUnsafeBufferPointer { ptr in
+            sqlite3_bind_blob(stmt, index, ptr.baseAddress, Swift.Int32(ptr.count), sqliteTransient)
+        }
+    }
+
+    static func bindOptionalText(
+        _ stmt: OpaquePointer,
+        _ index: Swift.Int32,
+        _ value: Optional<Swift.String>
+    ) -> Swift.Int32 {
+        if let v = value, !v.isEmpty {
+            return v.withCString { ptr in
+                sqlite3_bind_text(stmt, index, ptr, -1, sqliteTransient)
+            }
+        }
+        return sqlite3_bind_null(stmt, index)
+    }
+
+    static func bindOptionalInt64(
+        _ stmt: OpaquePointer,
+        _ index: Swift.Int32,
+        _ value: Optional<Swift.Int64>
+    ) -> Swift.Int32 {
+        if let v = value {
+            return sqlite3_bind_int64(stmt, index, v)
+        }
+        return sqlite3_bind_null(stmt, index)
+    }
+
+    static func recordAuthEvent(
+        _ db: OpaquePointer,
+        kind: Swift.String,
+        userId: Optional<Swift.Int64> = nil,
+        flowId: Optional<Swift.Int64> = nil,
+        serviceId: Optional<Swift.Int64> = nil,
+        usernameTried: Optional<Swift.String> = nil,
+        ip: Optional<Swift.String> = nil,
+        userAgent: Optional<Swift.String> = nil,
+        detail: Optional<Swift.String> = nil
+    ) {
+        let sql: Swift.String = """
+            INSERT INTO auth_events (kind, user_id, flow_id, service_id, username_tried, ip, user_agent, detail)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8);
+            """
+        var stmt: Optional<OpaquePointer> = nil
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK, let validStmt = stmt else {
+            if let stmt { sqlite3_finalize(stmt) }
+            return
+        }
+        defer { sqlite3_finalize(validStmt) }
+
+        _ = kind.withCString { sqlite3_bind_text(validStmt, 1, $0, -1, sqliteTransient) }
+        _ = bindOptionalInt64(validStmt, 2, userId)
+        _ = bindOptionalInt64(validStmt, 3, flowId)
+        _ = bindOptionalInt64(validStmt, 4, serviceId)
+        _ = bindOptionalText(validStmt, 5, usernameTried)
+        _ = bindOptionalText(validStmt, 6, ip)
+        _ = bindOptionalText(validStmt, 7, userAgent)
+        _ = bindOptionalText(validStmt, 8, detail)
+
+        _ = sqlite3_step(validStmt)
+    }
+
+    /// Stubbed email OTP sender — logs the OTP to console until SES/mailer is wired up.
+    static func sendOtpEmailStub(
+        to email: Swift.String, code: Swift.String, serviceName: Swift.String
+    ) {
+        logInfo("[SelfAuth OTP STUB] to=\(email) service=\(serviceName) code=\(code)")
+    }
+}
 
 let AuthHandler = AuthHandlerNamespace(
-    signIn: sign_in,
-    verifyOtp: verify_otp,
-    verifyPow: verify_pow,
+    validateClient: api_auth_validate,
+    signIn: api_auth_sign_in,
+    verifyOtp: api_auth_otp,
+    getPoWChallenge: api_auth_pow_get,
+    validatePoWChallenge: api_auth_pow_post,
+    logout: api_auth_logout,
 )
