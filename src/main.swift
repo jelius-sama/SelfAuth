@@ -6,8 +6,11 @@
 import Cutil
 import Shim
 import Handler
+import SQLite
+import EmbeddedGlibc
 
-func handleRequest(req: Optional<OpaquePointer>, method: String, path: String, body: String) {
+private func handleRequest(req: Optional<OpaquePointer>, method: String, path: String, body: String)
+{
     var routingResult = Route(req: req, method: method, path: path, body: body)
     if result.is_err(&routingResult) {
         string.print("%S\n", routingResult.error)
@@ -29,8 +32,19 @@ func handleRequest(req: Optional<OpaquePointer>, method: String, path: String, b
         fatalError("Could not open /tmp/SelfAuth.log")
     }
 
+    logOk(
+        "SelfAuth version \(SelfAuth.version.major).\(SelfAuth.version.minor).\(SelfAuth.version.patch) \(SelfAuth.build == Release ? "release" : "debug") build"
+    )
+
+    Database.open()
+    Database.applyMigrations()
+
     Handler.initialize()
     Server.start("0.0.0.0", 8080, handleRequest)
+
+    logInfo("Cleaning up server state, opened connections, etc...")
+    destroyRouteRegistry()
+    Database.close()
 
     Logger.shared.removeCallback(fileHandle)
     Logger.shared.shutdown()

@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Jelius Basumatary <personal@jelius.dev>
 
 cmake_minimum_required(VERSION 3.29)
-project(SelfAuth LANGUAGES Swift C)
+project(SelfAuth VERSION 2.0.0 LANGUAGES Swift C)
 
 set(TARGET_NAME "SelfAuth")
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
@@ -12,6 +12,19 @@ find_package(OpenSSL REQUIRED)
 find_package(Threads REQUIRED)
 find_program(RUSTC_EXECUTABLE rustc REQUIRED)
 find_program(MAKE_EXECUTABLE make REQUIRED)
+
+if(CMAKE_BUILD_TYPE MATCHES "^(Release|RelWithDebInfo)$")
+    set(SELFAUTH_IS_DEBUG 0)
+else()
+    set(SELFAUTH_IS_DEBUG 1)
+endif()
+
+configure_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/app.h.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/include/app.h"
+    @ONLY
+)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/runtime")
 
 # C Utilities library
 add_subdirectory(lib/cutil EXCLUDE_FROM_ALL)
@@ -55,6 +68,8 @@ add_executable(${TARGET_NAME}
     src/parser.c
     src/shim.swift
     src/logger.swift
+    src/database/migration.swift
+    src/database/init.swift
     src/handler/handler.swift
     src/handler/test/test.swift
     src/handler/auth/auth.swift
@@ -62,6 +77,8 @@ add_executable(${TARGET_NAME}
     src/handler/auth/pow.swift
     src/handler/auth/otp.swift
     src/handler/web/web.swift
+    src/util/helpers.swift
+    src/util/util.swift
     src/util/json.swift
     ${JasonSources}
 )
@@ -72,6 +89,7 @@ target_include_directories(${TARGET_NAME} SYSTEM PRIVATE
 
 target_include_directories(${TARGET_NAME} BEFORE PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_BINARY_DIR}/include"
 )
 
 file(REAL_PATH "${CMAKE_Swift_COMPILER}" SWIFT_REAL_COMPILER)
@@ -88,10 +106,14 @@ find_library(SWIFT_UNICODE_TABLES
     REQUIRED
 )
 
+# FIXME: Enable embedded mode when `Parameter packs (variadic generics)` is marked
+#        "Yes" in `https://docs.swift.org/latest/documentation/embeddedswift/status/`
+
 # Single source of truth for flags shared between swiftc and SourceKit-LSP
 set(SWIFT_SHARED_FLAGS
-    "-enable-experimental-feature" "Embedded"
+    # "-enable-experimental-feature" "Embedded"         # FIXME refer to line number 109, uncomment this line
     "-index-store-path" "${CMAKE_CURRENT_BINARY_DIR}/.index"
+    "-import-objc-header" "${CMAKE_CURRENT_BINARY_DIR}/include/app.h"
     "-Xcc" "-D_GNU_SOURCE"
     "-Xcc" "-I${CMAKE_CURRENT_SOURCE_DIR}/src"
     "-Xcc" "-I${CUTIL_INCLUDE_DIR}"
@@ -101,15 +123,17 @@ string(JOIN " " SWIFT_SHARED_FLAGS_SHELL ${SWIFT_SHARED_FLAGS})
 
 target_compile_options(${TARGET_NAME} PRIVATE
     "$<$<COMPILE_LANGUAGE:Swift>:-parse-as-library>"
-    "$<$<COMPILE_LANGUAGE:Swift>:-wmo>"
     "$<$<AND:$<COMPILE_LANGUAGE:Swift>,$<NOT:$<CONFIG:Release>>>:-g>"       # Debug or RelWithDebInfo build
     "$<$<AND:$<COMPILE_LANGUAGE:Swift>,$<NOT:$<CONFIG:Debug>>>:-O>"         # Release or RelWithDebInfo build
-    "$<$<AND:$<COMPILE_LANGUAGE:Swift>,$<CONFIG:Release>>:-gnone>"          # Release build
+    # "$<$<COMPILE_LANGUAGE:Swift>:-wmo>"                                   # FIXME refer to line number 109, uncomment this line
+    # "$<$<AND:$<COMPILE_LANGUAGE:Swift>,$<CONFIG:Release>>:-gnone>"        # Release build # FIXME refer to line number 109, uncomment this line 
+    "$<$<AND:$<COMPILE_LANGUAGE:Swift>,$<CONFIG:Release>>:-gnone;-wmo>"     # FIXME refer to line number 109, delete this line 
     "$<$<COMPILE_LANGUAGE:Swift>:SHELL:${SWIFT_SHARED_FLAGS_SHELL}>"
 )
 
 target_link_options(${TARGET_NAME} PRIVATE
-    "SHELL:-enable-experimental-feature Embedded"
+    # "SHELL:-enable-experimental-feature Embedded"     # FIXME refer to line number 109, uncomment this line 
+    -static-stdlib                                      # FIXME refer to line number 109, delete this line 
     -use-ld=lld
     "SHELL:$<$<CONFIG:Release>:-Xlinker --gc-sections>"
     "SHELL:$<$<CONFIG:Release>:-Xlinker -s>"
@@ -122,7 +146,7 @@ target_link_libraries(${TARGET_NAME} PRIVATE
     web_bundler
     Threads::Threads
     ${CMAKE_DL_LIBS}
-    ${SWIFT_UNICODE_TABLES}
+    # ${SWIFT_UNICODE_TABLES}                           # FIXME refer to line number 109, uncomment this line 
     m
 )
 

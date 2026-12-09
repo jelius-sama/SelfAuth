@@ -3,6 +3,8 @@
  * Copyright (C) 2026 Jelius Basumatary <personal@jelius.dev>
  */
 
+#define FIO_EXTERN
+#define FIO_EXTERN_COMPLETE
 #define FIO_HTTP
 #include "fio-stl.h"
 #include "shim.h"
@@ -10,6 +12,8 @@
 #include <unistd.h>
 
 static HttpRouteHandler app_handler = NULL;
+static fio_io_async_s bg_worker_queue = {0};
+static bool bg_worker_attached = false;
 
 static inline void on_http_request(fio_http_s *req) {
     if (!app_handler)
@@ -41,12 +45,76 @@ static inline void server_start(const char *host, const uint16_t port,
                                 HttpRouteHandler handler) {
     app_handler = handler;
 
-    String binding = string.sprint("http://%s:%u%c", host, port, '\0');
-    binding.len--;
+    char port_buf[6];
+    char *p = port_buf + sizeof(port_buf);
+    uint16_t tmp_port = port;
+    do {
+        *--p = '0' + (tmp_port % 10);
+        tmp_port /= 10;
+    } while (tmp_port > 0);
+    const size_t port_len = (port_buf + sizeof(port_buf)) - p;
 
-    fio_http_listen(binding.data, .on_http = on_http_request);
+    // 7 for "http://", 1 for ":", 1 for '\0'
+    const size_t host_len = strlen(host);
+    const size_t total_len = 7 + host_len + 1 + port_len + 1;
+    char binding[total_len];
+
+    memcpy(binding, "http://", 7);
+    memcpy(binding + 7, host, host_len);
+    binding[7 + host_len] = ':';
+    memcpy(binding + 7 + host_len + 1, p, port_len);
+    binding[total_len - 1] = '\0';
+
+    fio_http_listen(binding, .on_http = on_http_request);
     fio_io_start(0);
-    string.destroy(&binding);
+}
+
+static void run_on_worker_thread(void *udata1, void *udata2) {
+    (void)udata2;
+    ScheduledTaskFn task = (ScheduledTaskFn)udata1;
+    if (task) {
+        task();
+    }
+}
+
+static int run_periodic_on_worker_thread(void *udata1, void *udata2) {
+    (void)udata2;
+    ScheduledTaskFn task = (ScheduledTaskFn)udata1;
+    if (task) {
+        task();
+    }
+    return 0; // Keep repeating indefinitely
+}
+
+void server_schedule_periodic(uint64_t interval_ms, ScheduledTaskFn task) {
+    if (!task)
+        return;
+
+    if (!bg_worker_attached) {
+        fio_io_async_attach(&bg_worker_queue, 1);
+        bg_worker_attached = true;
+    }
+
+    // Enqueue startup run onto the async worker queue
+    fio_io_async(&bg_worker_queue, run_on_worker_thread, (void *)task, NULL);
+
+    // Repeat every interval_ms directly on the async worker queue
+    fio_io_async_every(&bg_worker_queue, .fn = run_periodic_on_worker_thread,
+                       .udata1 = (void *)task, .every = interval_ms,
+                       .repetitions = -1);
+}
+
+void server_enqueue_async(void (*fn)(void *, void *), void *udata1,
+                          void *udata2) {
+    if (!fn)
+        return;
+
+    if (!bg_worker_attached) {
+        fio_io_async_attach(&bg_worker_queue, 1);
+        bg_worker_attached = true;
+    }
+
+    fio_io_async(&bg_worker_queue, fn, udata1, udata2);
 }
 
 static inline void server_send_data(HttpRequest *req, uint16_t status,
@@ -108,11 +176,89 @@ static inline void server_send_static_bytes(HttpRequest *req, uint16_t status,
                    .dealloc = NULL, .finish = 1);
 }
 
+static inline int hex_val(char c) {
+    if (c >= '0' && c <= '9')
+        return c - '0';
+    if (c >= 'a' && c <= 'f')
+        return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F')
+        return c - 'A' + 10;
+    return -1;
+}
+
+static inline size_t url_decode(char *dst, const char *src, size_t len) {
+    size_t out = 0;
+    for (size_t i = 0; i < len; i++) {
+        if (src[i] == '+') {
+            dst[out++] = ' ';
+        } else if (src[i] == '%' && i + 2 < len) {
+            int hi = hex_val(src[i + 1]);
+            int lo = hex_val(src[i + 2]);
+            if (hi >= 0 && lo >= 0) {
+                dst[out++] = (char)((hi << 4) | lo);
+                i += 2;
+                continue;
+            }
+            dst[out++] = src[i];
+        } else {
+            dst[out++] = src[i];
+        }
+    }
+    dst[out] = '\0';
+    return out;
+}
+
+// Returns an allocated String (caller must destroy) or {NULL, 0} if not found
+static inline String server_get_query_param(HttpRequest *req, const char *key) {
+    if (!req || !key)
+        return (String){NULL, 0};
+
+    fio_str_info_s q = fio_http_query((fio_http_s *)req);
+    if (!q.buf || q.len == 0)
+        return (String){NULL, 0};
+
+    size_t key_len = strlen(key);
+    const char *p = q.buf;
+    const char *end = q.buf + q.len;
+
+    while (p < end) {
+        const char *amp = memchr(p, '&', (size_t)(end - p));
+        const char *pair_end = amp ? amp : end;
+        const char *eq = memchr(p, '=', (size_t)(pair_end - p));
+
+        size_t k_len = eq ? (size_t)(eq - p) : (size_t)(pair_end - p);
+        if (k_len == key_len && memcmp(p, key, key_len) == 0) {
+            if (!eq) {
+                // Key exists with no value (e.g. "?flag")
+                return string.new("");
+            }
+            const char *val_start = eq + 1;
+            size_t val_len = (size_t)(pair_end - val_start);
+
+            char *decoded = malloc(val_len + 1);
+            if (!decoded)
+                return (String){NULL, 0};
+
+            size_t decoded_len = url_decode(decoded, val_start, val_len);
+            String res = string.new(decoded); // or wrap directly depending on
+                                              // cutil's String ownership
+            free(decoded);
+            return res;
+        }
+
+        p = amp ? amp + 1 : end;
+    }
+
+    return (String){NULL, 0};
+}
+
 const ServerNamespace Server = {
     .start = server_start,
+    .periodicSchedular = server_schedule_periodic,
     .json = server_send_json,
     .text = server_send_text,
     .bytes = server_send_bytes,
     .static_bytes = server_send_static_bytes,
     .html = server_send_html,
+    .query = server_get_query_param,
 };

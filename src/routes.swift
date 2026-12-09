@@ -8,8 +8,14 @@ import Handler
 import Web
 import Shim
 
-let HandleRegistry:
+private var isHandleRegistryInitialized: Swift.Bool = false
+private var isDynamicRegistryInitialized: Swift.Bool = false
+private var isWildcardRegistryInitialized: Swift.Bool = false
+
+internal var HandleRegistry:
     Dictionary<String, Dictionary<Method, (Optional<UnsafeMutableRawPointer>) -> Result>> = {
+        isHandleRegistryInitialized = true
+
         var routes:
             Dictionary<String, Dictionary<Method, (Optional<UnsafeMutableRawPointer>) -> Result>> =
                 [
@@ -61,10 +67,35 @@ let HandleRegistry:
         return routes
     }()
 
-let DynamicHandleRegistry: Array<DynamicRouteHandle> = [
-    DynamicRouteHandle(
-        Path: string.new("/api/{test}/handler"),
-        Method: [
-            Method.GET: TestHandler.get  // or Handler.test.post (from import Handler, uses C header through modulemap)
-        ])
-]
+internal var DynamicHandleRegistry: Array<DynamicRouteHandle> = {
+    isDynamicRegistryInitialized = true
+
+    return [
+        DynamicRouteHandle(
+            Path: string.new("/api/{test}/handler"),
+            Method: [
+                Method.GET: TestHandler.get  // or Handler.test.post (from import Handler, uses C header through modulemap)
+            ])
+    ]
+}()
+
+func destroyRouteRegistry() {
+    if isHandleRegistryInitialized {
+        let keys = Array<String>(HandleRegistry.keys)
+        HandleRegistry.removeAll(keepingCapacity: false)
+        for var key in keys {
+            string.destroy(&key)
+        }
+        isHandleRegistryInitialized = false
+    }
+
+    if isDynamicRegistryInitialized {
+        let entries = DynamicHandleRegistry
+        DynamicHandleRegistry.removeAll(keepingCapacity: false)
+        for entry in entries {
+            var path = entry.Path
+            string.destroy(&path)
+        }
+        isDynamicRegistryInitialized = false
+    }
+}

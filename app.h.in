@@ -1,0 +1,42 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Jelius Basumatary <personal@jelius.dev>
+ */
+
+#ifndef APP_H_
+#define APP_H_
+
+#define SELFAUTH_VERSION_MAJOR @PROJECT_VERSION_MAJOR@
+#define SELFAUTH_VERSION_MINOR @PROJECT_VERSION_MINOR@
+#define SELFAUTH_VERSION_PATCH @PROJECT_VERSION_PATCH@
+
+#define SELFAUTH_IS_DEBUG @SELFAUTH_IS_DEBUG@
+
+typedef struct {
+    struct {
+        int major;
+        int minor;
+        int patch;
+    } version;
+    enum {
+        Release,
+        Debug,
+    } build;
+    const char *dataDir;
+} SelfAuthApp;
+
+static const SelfAuthApp SelfAuth = {
+    .version = {
+        .major = SELFAUTH_VERSION_MAJOR,
+        .minor = SELFAUTH_VERSION_MINOR,
+        .patch = SELFAUTH_VERSION_PATCH,
+    },
+#if SELFAUTH_IS_DEBUG == 1
+    .dataDir = "@CMAKE_CURRENT_BINARY_DIR@/runtime",
+#else
+    .dataDir = "/srv/dev.jelius.auth",
+#endif
+    .build = SELFAUTH_IS_DEBUG,
+};
+
+#endif // APP_H_
