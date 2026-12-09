@@ -93,9 +93,8 @@ internal var DynamicHandleRegistry: Array<DynamicRouteHandle> = {
     return [
         DynamicRouteHandle(
             Path: string.new("/api/{test}/handler"),
-            Method: [
-                Method.GET: TestHandler.get
-            ])
+            Method: Dictionary.init()
+        )
     ]
 }()
 

@@ -43,6 +43,8 @@ typedef struct {
     String (*header)(HttpRequest *, const char *name);
     void (*setHeader)(HttpRequest *, const char *name, const char *value);
     void (*addHeader)(HttpRequest *, const char *name, const char *value);
+    void (*enqueueAsync)(void (*fn)(void *, void *), void *udata1,
+                         void *udata2);
 } ServerNamespace;
 
 Result parse_dynamic_path(String, String);

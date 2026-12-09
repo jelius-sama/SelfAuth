@@ -907,7 +907,7 @@ private func upsertSessionStepup(
 
     // 9. Emit cookies & AuthResponse
     if needsOtp, let code = otpCodeOpt {
-        AuthHelpers.sendOtpEmailStub(to: flow.userEmail, code: code, serviceName: flow.serviceName)
+        AuthHelpers.sendOtpEmail(to: flow.userEmail, code: code, serviceName: flow.serviceName)
         let body =
             "{\"status\":\"accept\",\"next\":\"otp\",\"otp\":{\"hint\":\"Check registered email for the OTP\"},\"flow\":\"\(AuthHelpers.escapeJSON(flowToken))\"}"
         sendJSON(ctx, status: 200, body: body)

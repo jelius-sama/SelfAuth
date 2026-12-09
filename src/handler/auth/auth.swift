@@ -375,11 +375,49 @@ enum AuthHelpers {
         _ = sqlite3_step(validStmt)
     }
 
-    /// Stubbed email OTP sender — logs the OTP to console until SES/mailer is wired up.
-    static func sendOtpEmailStub(
+    /// Email OTP sender — dispatches libmailer onto facil.io's async worker queue.
+    static func sendOtpEmail(
         to email: Swift.String, code: Swift.String, serviceName: Swift.String
     ) {
-        logInfo("[SelfAuth OTP STUB] to=\(email) service=\(serviceName) code=\(code)")
+        let job = OtpEmailJob(
+            email: email,
+            subject: "OTP Code for \(serviceName)",
+            body: "<html><body><p>Your OTP Code is:</p><h1>\(code)</h1></body></html>"
+        )
+        let ptr = Unmanaged.passRetained(job).toOpaque()
+        Server.enqueueAsync(sendOtpEmailWorker, ptr, nil)
+    }
+}
+
+private final class OtpEmailJob {
+    let email: Swift.String
+    let subject: Swift.String
+    let body: Swift.String
+
+    init(email: Swift.String, subject: Swift.String, body: Swift.String) {
+        self.email = email
+        self.subject = subject
+        self.body = body
+    }
+}
+
+private func sendOtpEmailWorker(
+    _ udata1: Optional<UnsafeMutableRawPointer>,
+    _ udata2: Optional<UnsafeMutableRawPointer>
+) {
+    guard let ptr = udata1 else {
+        return
+    }
+    let job = Unmanaged<OtpEmailJob>.fromOpaque(ptr).takeRetainedValue()
+
+    var sendResult = Util.sendMail(job.email, job.subject, job.body)
+    defer { result.destroy(&sendResult) }
+
+    if !sendResult.is_ok && sendResult.value.ptr != nil {
+        logError(
+            Swift.String(cString: sendResult.value.ptr.assumingMemoryBound(to: CChar.self))
+        )
+        free(sendResult.value.ptr)
     }
 }
 

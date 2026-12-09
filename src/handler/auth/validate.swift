@@ -590,7 +590,7 @@ private func createStepupFlow(
     }
 
     if let code = otpCodeToSend {
-        AuthHelpers.sendOtpEmailStub(to: session.email, code: code, serviceName: service.name)
+        AuthHelpers.sendOtpEmail(to: session.email, code: code, serviceName: service.name)
     }
 
     return flowToken

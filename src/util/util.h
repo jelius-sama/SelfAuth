@@ -6,6 +6,7 @@
 #ifndef UTIL_H_
 #define UTIL_H_
 
+#include "cutil.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -18,6 +19,7 @@ typedef struct {
 
 typedef struct {
     Checksum checksum;
+    Result (*sendMail)(const char *, const char *, const char *);
 } UtilNamespace;
 
 extern const UtilNamespace Util;

@@ -41,6 +41,13 @@ static inline void on_http_request(fio_http_s *req) {
     app_handler((HttpRequest *)req, m, p, b);
 }
 
+static inline void worker_attach() {
+    if (!bg_worker_attached) {
+        fio_io_async_attach(&bg_worker_queue, 1);
+        bg_worker_attached = true;
+    }
+}
+
 static inline void server_start(const char *host, const uint16_t port,
                                 HttpRouteHandler handler) {
     app_handler = handler;
@@ -65,6 +72,7 @@ static inline void server_start(const char *host, const uint16_t port,
     memcpy(binding + 7 + host_len + 1, p, port_len);
     binding[total_len - 1] = '\0';
 
+    worker_attach();
     fio_http_listen(binding, .on_http = on_http_request);
     fio_io_start(0);
 }
@@ -90,10 +98,7 @@ void server_schedule_periodic(uint64_t interval_ms, ScheduledTaskFn task) {
     if (!task)
         return;
 
-    if (!bg_worker_attached) {
-        fio_io_async_attach(&bg_worker_queue, 1);
-        bg_worker_attached = true;
-    }
+    worker_attach();
 
     // Enqueue startup run onto the async worker queue
     fio_io_async(&bg_worker_queue, run_on_worker_thread, (void *)task, NULL);
@@ -109,11 +114,7 @@ void server_enqueue_async(void (*fn)(void *, void *), void *udata1,
     if (!fn)
         return;
 
-    if (!bg_worker_attached) {
-        fio_io_async_attach(&bg_worker_queue, 1);
-        bg_worker_attached = true;
-    }
-
+    worker_attach();
     fio_io_async(&bg_worker_queue, fn, udata1, udata2);
 }
 
@@ -347,4 +348,5 @@ const ServerNamespace Server = {
     .header = server_get_header,
     .addHeader = server_add_header,
     .setHeader = server_set_header,
+    .enqueueAsync = server_enqueue_async,
 };

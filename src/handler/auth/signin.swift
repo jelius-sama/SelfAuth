@@ -935,7 +935,7 @@ private func resetFailedLogins(
             "{\"status\":\"accept\",\"next\":\"pow\",\"pow\":{\"algorithm\":\"sha256\",\"challenge\":\"\(AuthHelpers.escapeJSON(challenge))\",\"difficulty\":\(service.powDifficulty)},\"flow\":\"\(AuthHelpers.escapeJSON(flowToken))\"}"
         sendJSON(ctx, status: 200, body: body)
     } else if let code = otpCodeOpt {
-        AuthHelpers.sendOtpEmailStub(to: user.email, code: code, serviceName: service.name)
+        AuthHelpers.sendOtpEmail(to: user.email, code: code, serviceName: service.name)
         Server.addHeader(
             ctx, "Set-Cookie", AuthHelpers.buildFlowCookie(flowToken))
         let body =

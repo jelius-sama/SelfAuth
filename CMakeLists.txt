@@ -12,6 +12,7 @@ find_package(OpenSSL REQUIRED)
 find_package(Threads REQUIRED)
 find_program(RUSTC_EXECUTABLE rustc REQUIRED)
 find_program(MAKE_EXECUTABLE make REQUIRED)
+find_program(GO_EXECUTABLE go REQUIRED)
 
 if(CMAKE_BUILD_TYPE MATCHES "^(Release|RelWithDebInfo)$")
     set(SELFAUTH_IS_DEBUG 0)
@@ -35,6 +36,30 @@ configure_file(
     "${CMAKE_CURRENT_BINARY_DIR}/module.modulemap"
     @ONLY
 )
+
+# Mailer Go C-FFI Library (delegated to lib/libmailer/Makefile)
+set(MAILER_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib/libmailer")
+set(MAILER_BUILD_DIR "${CMAKE_CURRENT_BINARY_DIR}/libmailer_build")
+set(MAILER_LIB "${MAILER_BUILD_DIR}/libmailer.a")
+set(MAILER_HDR_OUT "${CMAKE_CURRENT_BINARY_DIR}/include/libmailer.h")
+
+add_custom_command(
+    OUTPUT "${MAILER_LIB}" "${MAILER_HDR_OUT}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${MAILER_BUILD_DIR}"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${MAILER_SRC_DIR}" "${MAILER_BUILD_DIR}"
+    COMMAND "${MAKE_EXECUTABLE}" -C "${MAILER_BUILD_DIR}"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${MAILER_BUILD_DIR}/libmailer.h" "${MAILER_HDR_OUT}"
+    COMMENT "Building libmailer (Go C-archive) and staging libmailer.h"
+    VERBATIM
+)
+
+add_custom_target(libmailer_build DEPENDS "${MAILER_LIB}" "${MAILER_HDR_OUT}")
+add_library(libmailer STATIC IMPORTED GLOBAL)
+set_target_properties(libmailer PROPERTIES
+    IMPORTED_LOCATION "${MAILER_LIB}"
+    INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}/include"
+)
+add_dependencies(libmailer libmailer_build)
 
 # Web Asset & Rust Bundler (delegated to lib/web/Makefile)
 set(WEB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib/web")
@@ -71,7 +96,6 @@ add_executable(${TARGET_NAME}
     src/database/migration.swift
     src/database/init.swift
     src/handler/handler.swift
-    src/handler/test/test.swift
     src/handler/auth/auth.swift
     src/handler/auth/validate.swift
     src/handler/auth/logout.swift
@@ -81,7 +105,7 @@ add_executable(${TARGET_NAME}
     src/handler/web/web.swift
     src/util/helpers.swift
     src/util/util.swift
-    src/util/checksum.c
+    src/util/util.c
     src/util/json.swift
     ${JasonSources}
 )
@@ -114,7 +138,7 @@ find_library(SWIFT_UNICODE_TABLES
 
 # Single source of truth for flags shared between swiftc and SourceKit-LSP
 set(SWIFT_SHARED_FLAGS
-    # "-enable-experimental-feature" "Embedded"         # FIXME refer to line number 111, uncomment this line
+    # "-enable-experimental-feature" "Embedded"         # FIXME refer to line number 137, uncomment this line
     "-index-store-path" "${CMAKE_CURRENT_BINARY_DIR}/.index"
     "-import-objc-header" "${CMAKE_CURRENT_BINARY_DIR}/include/app.h"
     "-Xcc" "-D_GNU_SOURCE"
@@ -128,15 +152,15 @@ target_compile_options(${TARGET_NAME} PRIVATE
     "$<$<COMPILE_LANGUAGE:Swift>:-parse-as-library>"
     "$<$<AND:$<COMPILE_LANGUAGE:Swift>,$<NOT:$<CONFIG:Release>>>:-g>"       # Debug or RelWithDebInfo build
     "$<$<AND:$<COMPILE_LANGUAGE:Swift>,$<NOT:$<CONFIG:Debug>>>:-O>"         # Release or RelWithDebInfo build
-    # "$<$<COMPILE_LANGUAGE:Swift>:-wmo>"                                   # FIXME refer to line number 111, uncomment this line
-    # "$<$<AND:$<COMPILE_LANGUAGE:Swift>,$<CONFIG:Release>>:-gnone>"        # Release build # FIXME refer to line number 111, uncomment this line 
-    "$<$<AND:$<COMPILE_LANGUAGE:Swift>,$<CONFIG:Release>>:-gnone;-wmo>"     # FIXME refer to line number 111, delete this line 
+    # "$<$<COMPILE_LANGUAGE:Swift>:-wmo>"                                   # FIXME refer to line number 137, uncomment this line
+    # "$<$<AND:$<COMPILE_LANGUAGE:Swift>,$<CONFIG:Release>>:-gnone>"        # Release build # FIXME refer to line number 137, uncomment this line 
+    "$<$<AND:$<COMPILE_LANGUAGE:Swift>,$<CONFIG:Release>>:-gnone;-wmo>"     # FIXME refer to line number 137, delete this line 
     "$<$<COMPILE_LANGUAGE:Swift>:SHELL:${SWIFT_SHARED_FLAGS_SHELL}>"
 )
 
 target_link_options(${TARGET_NAME} PRIVATE
-    # "SHELL:-enable-experimental-feature Embedded"     # FIXME refer to line number 111, uncomment this line 
-    -static-stdlib                                      # FIXME refer to line number 111, delete this line 
+    # "SHELL:-enable-experimental-feature Embedded"     # FIXME refer to line number 137, uncomment this line 
+    -static-stdlib                                      # FIXME refer to line number 137, delete this line 
     "SHELL:-Xlinker -lswift_RegexParser"
     -use-ld=lld
     "SHELL:$<$<CONFIG:Release>:-Xlinker --gc-sections>"
@@ -147,10 +171,11 @@ target_link_libraries(${TARGET_NAME} PRIVATE
     cutil
     OpenSSL::SSL
     OpenSSL::Crypto
+    libmailer
     web_bundler
     Threads::Threads
     ${CMAKE_DL_LIBS}
-    # ${SWIFT_UNICODE_TABLES}                           # FIXME refer to line number 111, uncomment this line 
+    # ${SWIFT_UNICODE_TABLES}                           # FIXME refer to line number 137, uncomment this line 
     m
 )
 
