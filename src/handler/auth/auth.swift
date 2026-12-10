@@ -375,6 +375,80 @@ enum AuthHelpers {
         _ = sqlite3_step(validStmt)
     }
 
+    private static func gimmeThatBoDY(_ code: Swift.String) -> Swift.String {
+        return """
+            <!doctype html>
+            <html lang='en'>
+            <head>
+            <meta charset='utf-8'>
+            <meta name='viewport' content='width=device-width, initial-scale=1'>
+            <meta name='color-scheme' content='dark'>
+            <meta name='supported-color-schemes' content='dark'>
+            <title>Your SelfAuth code</title>
+            </head>
+            <body style='margin:0;padding:0;background-color:#11111b;'>
+            <div style='display:none;max-height:0;overflow:hidden;opacity:0;color:#11111b;'>Your one-time sign-in code for SelfAuth. It expires in 5 minutes.</div>
+            <table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0' bgcolor='#11111b' style='background-color:#11111b;'>
+            <tr>
+            <td align='center' style='padding:32px 16px;'>
+
+            <table role='presentation' width='480' cellpadding='0' cellspacing='0' border='0' bgcolor='#1e1e2e' style='width:100%;max-width:480px;background-color:#1e1e2e;border:1px solid #313244;border-top:3px solid #cba6f7;border-radius:16px;'>
+            <tr>
+            <td style='padding:32px 32px 8px 32px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;font-weight:600;color:#a6adc8;'>
+            <span style='color:#cba6f7;'>&#9679;</span>&nbsp; SelfAuth
+            </td>
+            </tr>
+            <tr>
+            <td style='padding:16px 32px 0 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:24px;line-height:1.25;font-weight:700;color:#cdd6f4;'>
+            Your sign-in code
+            </td>
+            </tr>
+            <tr>
+            <td style='padding:8px 32px 0 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.55;color:#bac2de;'>
+            Enter this code to finish signing in to your jelius.dev services.
+            </td>
+            </tr>
+
+            <tr>
+            <td align='center' style='padding:24px 32px;'>
+            <table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0' bgcolor='#181825' style='width:100%;background-color:#181825;border:1px solid #45475a;border-radius:12px;'>
+            <tr>
+            <td align='center' style='padding:20px 8px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:36px;line-height:1;font-weight:700;letter-spacing:10px;color:#cba6f7;'>
+            \(code)
+            </td>
+            </tr>
+            </table>
+            </td>
+            </tr>
+
+            <tr>
+            <td style='padding:0 32px 8px 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.55;color:#a6adc8;'>
+            This code expires in <strong style='color:#cdd6f4;'>5 minutes</strong>. Never share it with anyone.
+            </td>
+            </tr>
+            <tr>
+            <td style='padding:16px 32px 32px 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.55;color:#a6adc8;border-top:0;'>
+            Didn't try to sign in? You can safely ignore this email. Without the code, no one can get in.
+            </td>
+            </tr>
+            </table>
+
+            <table role='presentation' width='480' cellpadding='0' cellspacing='0' border='0' style='width:100%;max-width:480px;'>
+            <tr>
+            <td align='center' style='padding:16px 0 0 0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;color:#7f849c;'>
+            jelius.dev
+            </td>
+            </tr>
+            </table>
+
+            </td>
+            </tr>
+            </table>
+            </body>
+            </html>
+            """
+    }
+
     /// Email OTP sender — dispatches libmailer onto facil.io's async worker queue.
     static func sendOtpEmail(
         to email: Swift.String, code: Swift.String, serviceName: Swift.String
@@ -382,7 +456,7 @@ enum AuthHelpers {
         let job = OtpEmailJob(
             email: email,
             subject: "OTP Code for \(serviceName)",
-            body: "<html><body><p>Your OTP Code is:</p><h1>\(code)</h1></body></html>"
+            body: gimmeThatBoDY(code)
         )
         let ptr = Unmanaged.passRetained(job).toOpaque()
         Server.enqueueAsync(sendOtpEmailWorker, ptr, nil)
