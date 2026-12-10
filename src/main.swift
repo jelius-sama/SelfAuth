@@ -40,7 +40,7 @@ private func handleRequest(req: Optional<OpaquePointer>, method: String, path: S
     Database.applyMigrations()
 
     Handler.initialize()
-    Server.start("0.0.0.0", 8080, handleRequest)
+    Server.start("0.0.0.0", 6000, handleRequest)
 
     logInfo("Cleaning up server state, opened connections, etc...")
     destroyRouteRegistry()

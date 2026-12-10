@@ -375,7 +375,8 @@ enum AuthHelpers {
         _ = sqlite3_step(validStmt)
     }
 
-    private static func gimmeThatBoDY(_ code: Swift.String) -> Swift.String {
+    private static func gimmeThatBoDY(_ code: Swift.String, _ service: Swift.String) -> Swift.String
+    {
         return """
             <!doctype html>
             <html lang='en'>
@@ -387,7 +388,7 @@ enum AuthHelpers {
             <title>Your SelfAuth code</title>
             </head>
             <body style='margin:0;padding:0;background-color:#11111b;'>
-            <div style='display:none;max-height:0;overflow:hidden;opacity:0;color:#11111b;'>Your one-time sign-in code for SelfAuth. It expires in 5 minutes.</div>
+            <div style='display:none;max-height:0;overflow:hidden;opacity:0;color:#11111b;'>Your one-time code for \(service). It expires in 5 minutes.</div>
             <table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0' bgcolor='#11111b' style='background-color:#11111b;'>
             <tr>
             <td align='center' style='padding:32px 16px;'>
@@ -405,7 +406,7 @@ enum AuthHelpers {
             </tr>
             <tr>
             <td style='padding:8px 32px 0 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.55;color:#bac2de;'>
-            Enter this code to finish signing in to your jelius.dev services.
+            Enter this code to finish signing in to <strong style='color:#cdd6f4;'>\(service)</strong>.
             </td>
             </tr>
 
@@ -455,8 +456,8 @@ enum AuthHelpers {
     ) {
         let job = OtpEmailJob(
             email: email,
-            subject: "OTP Code for \(serviceName)",
-            body: gimmeThatBoDY(code)
+            subject: "Your one-time code for \(serviceName)",
+            body: gimmeThatBoDY(code, serviceName)
         )
         let ptr = Unmanaged.passRetained(job).toOpaque()
         Server.enqueueAsync(sendOtpEmailWorker, ptr, nil)
