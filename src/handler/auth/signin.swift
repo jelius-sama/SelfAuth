@@ -58,8 +58,8 @@ private func getQueryParam(_ ctx: OpaquePointer, _ key: Swift.String) -> Optiona
     defer {
         string.destroy(&raw)
     }
-    if raw.len == 0 {
-        return ""
+    guard raw.data != nil && raw.len != 0 else {
+        return nil
     }
     return String.into(raw)
 }
@@ -190,8 +190,18 @@ private func extractReturnPath(_ ctx: OpaquePointer) -> Swift.String {
     return "/"
 }
 
+private func stripPort(_ host: Swift.String) -> Swift.String {
+    if let colon = host.lastIndex(of: ":") {
+        let candidate = Swift.String(host[..<colon])
+        if !candidate.isEmpty {
+            return candidate
+        }
+    }
+    return host
+}
+
 private func cookieDomain(for host: Swift.String) -> Swift.String {
-    let lower = host.lowercased()
+    let lower = stripPort(host).lowercased()
     if lower == "jelius.dev" || lower.hasSuffix(".jelius.dev") {
         return ".jelius.dev"
     }
@@ -346,11 +356,9 @@ private func queryServiceByHost(_ db: OpaquePointer, host: Swift.String) -> Opti
     if let svc = lookup(host) {
         return svc
     }
-    if let colon = host.lastIndex(of: ":") {
-        let stripped = Swift.String(host[..<colon])
-        if !stripped.isEmpty {
-            return lookup(stripped)
-        }
+    let bare = stripPort(host)
+    if bare != host {
+        return lookup(bare)
     }
     return nil
 }
@@ -702,6 +710,7 @@ private func resetFailedLogins(
     }
 
     let completeNow = !needsPow && !needsOtp
+    var sessionPolicy = AuthSessionPolicy.fallback
     var authTokenOpt: Optional<Swift.String> = nil
     var authTokenHashOpt: Optional<Array<Swift.UInt8>> = nil
     var powChallengeOpt: Optional<Swift.String> = nil
@@ -709,6 +718,7 @@ private func resetFailedLogins(
     var otpCodeHashOpt: Optional<Array<Swift.UInt8>> = nil
 
     if completeNow {
+        sessionPolicy = AuthHelpers.loadSessionPolicy(db)
         guard let tok = AuthCrypto.randomTokenHex(),
             let hash = AuthCrypto.sha256Raw(tok)
         else {
@@ -820,7 +830,7 @@ private func resetFailedLogins(
         }
         _ = AuthHelpers.bindBlob(validSessStmt, 1, authTokenHash)
         _ = sqlite3_bind_int64(validSessStmt, 2, user.id)
-        _ = sqlite3_bind_int64(validSessStmt, 3, AuthTTL.sessionSeconds)
+        _ = sqlite3_bind_int64(validSessStmt, 3, sessionPolicy.ttlSeconds)
         _ = AuthHelpers.bindOptionalText(validSessStmt, 4, clientIp)
         _ = AuthHelpers.bindOptionalText(validSessStmt, 5, userAgent)
 
@@ -923,21 +933,23 @@ private func resetFailedLogins(
         Server.addHeader(
             ctx,
             "Set-Cookie",
-            AuthHelpers.buildAuthCookie(authToken, domain: cookieDomain(for: service.host))
+            AuthHelpers.buildAuthCookie(
+                authToken,
+                domain: cookieDomain(for: service.host),
+                maxAge: sessionPolicy.cookieMaxAgeSeconds
+            )
         )
         let body =
             "{\"status\":\"accept\",\"next\":\"done\",\"redirect\":\"\(AuthHelpers.escapeJSON(redirectUrl))\"}"
         sendJSON(ctx, status: 200, body: body)
     } else if let challenge = powChallengeOpt {
-        Server.addHeader(
-            ctx, "Set-Cookie", AuthHelpers.buildFlowCookie(flowToken))
+        Server.addHeader(ctx, "Set-Cookie", AuthHelpers.buildFlowCookie(flowToken))
         let body =
             "{\"status\":\"accept\",\"next\":\"pow\",\"pow\":{\"algorithm\":\"sha256\",\"challenge\":\"\(AuthHelpers.escapeJSON(challenge))\",\"difficulty\":\(service.powDifficulty)},\"flow\":\"\(AuthHelpers.escapeJSON(flowToken))\"}"
         sendJSON(ctx, status: 200, body: body)
     } else if let code = otpCodeOpt {
         AuthHelpers.sendOtpEmail(to: user.email, code: code, serviceName: service.name)
-        Server.addHeader(
-            ctx, "Set-Cookie", AuthHelpers.buildFlowCookie(flowToken))
+        Server.addHeader(ctx, "Set-Cookie", AuthHelpers.buildFlowCookie(flowToken))
         let body =
             "{\"status\":\"accept\",\"next\":\"otp\",\"otp\":{\"hint\":\"Check registered email for the OTP\"},\"flow\":\"\(AuthHelpers.escapeJSON(flowToken))\"}"
         sendJSON(ctx, status: 200, body: body)

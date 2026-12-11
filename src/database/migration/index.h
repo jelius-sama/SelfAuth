@@ -13,6 +13,7 @@
 #include "004-flow.h"
 #include "005-security.h"
 #include "006-api-key.h"
+#include "007-auth-config.h"
 // IWYU pragma: end_exports
 
 #endif // MIGRATION_INDEX_H_

@@ -129,20 +129,27 @@ private func extractClientIp(_ ctx: OpaquePointer) -> Optional<Swift.String> {
     return nil
 }
 
+private func stripPort(_ host: Swift.String) -> Swift.String {
+    if let colon = host.lastIndex(of: ":") {
+        let candidate = Swift.String(host[..<colon])
+        if !candidate.isEmpty {
+            return candidate
+        }
+    }
+    return host
+}
+
 private func hostMatches(_ requestHost: Swift.String, serviceHost: Swift.String) -> Swift.Bool {
     let reqLower = requestHost.lowercased()
     let svcLower = serviceHost.lowercased()
     if reqLower == svcLower {
         return true
     }
-    if let colon = reqLower.lastIndex(of: ":") {
-        return Swift.String(reqLower[..<colon]) == svcLower
-    }
-    return false
+    return stripPort(reqLower) == svcLower
 }
 
 private func cookieDomain(for host: Swift.String) -> Swift.String {
-    let lower = host.lowercased()
+    let lower = stripPort(host).lowercased()
     if lower == "jelius.dev" || lower.hasSuffix(".jelius.dev") {
         return ".jelius.dev"
     }
@@ -676,6 +683,7 @@ private func upsertSessionStepup(
     // 7. Determine next step: OTP or Done
     let needsOtp = flow.otpRequired && !flow.otpSatisfied
 
+    var sessionPolicy = AuthSessionPolicy.fallback
     var otpCodeOpt: Optional<Swift.String> = nil
     var otpCodeHashOpt: Optional<Array<Swift.UInt8>> = nil
     var newAuthTokenOpt: Optional<Swift.String> = nil
@@ -700,6 +708,7 @@ private func upsertSessionStepup(
         otpCodeOpt = code
         otpCodeHashOpt = codeHash
     } else if flow.sessionId == nil {
+        sessionPolicy = AuthHelpers.loadSessionPolicy(db)
         guard let tok = AuthCrypto.randomTokenHex(),
             let tokHash = AuthCrypto.sha256Raw(tok)
         else {
@@ -849,7 +858,7 @@ private func upsertSessionStepup(
             }
             _ = AuthHelpers.bindBlob(validSessStmt, 1, newAuthTokenHash)
             _ = sqlite3_bind_int64(validSessStmt, 2, flow.userId)
-            _ = sqlite3_bind_int64(validSessStmt, 3, AuthTTL.sessionSeconds)
+            _ = sqlite3_bind_int64(validSessStmt, 3, sessionPolicy.ttlSeconds)
             _ = AuthHelpers.bindOptionalText(validSessStmt, 4, clientIp)
             _ = AuthHelpers.bindOptionalText(validSessStmt, 5, userAgent)
 
@@ -881,7 +890,7 @@ private func upsertSessionStepup(
             return result.err("api_auth_pow_post: missing session token")
         }
 
-        // Record PoW satisfaction on the session so /_selfauth/check allows the redirect immediately
+        // Record PoW satisfaction on the session so /_selfauth/api/validate allows the redirect immediately
         guard
             upsertSessionStepup(
                 db,
@@ -919,7 +928,10 @@ private func upsertSessionStepup(
                 ctx,
                 "Set-Cookie",
                 AuthHelpers.buildAuthCookie(
-                    newAuthToken, domain: cookieDomain(for: flow.serviceHost))
+                    newAuthToken,
+                    domain: cookieDomain(for: flow.serviceHost),
+                    maxAge: sessionPolicy.cookieMaxAgeSeconds
+                )
             )
         }
         let body =

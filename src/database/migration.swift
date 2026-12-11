@@ -12,4 +12,5 @@ let migrations: Array<UnsafePointer<CChar>> = [
     FLOW_MIGRATION_004,
     SECURITY_MIGRATION_005,
     APIKEY_MIGRATION_006,
+    AUTH_CONFIG_MIGRATION_007,
 ]

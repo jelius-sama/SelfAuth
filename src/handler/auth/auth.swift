@@ -23,6 +23,73 @@ enum AuthTTL {
     static let sessionSeconds: Swift.Int64 = 7 * 24 * 3600  // 7 days
 }
 
+internal struct AuthSessionPolicy {
+    static let browserMaxCookieAgeSeconds: Swift.Int64 = 400 * 86_400
+
+    var ttlSeconds: Swift.Int64
+    var maxLifetimeSeconds: Optional<Swift.Int64>
+    var slidingEnabled: Swift.Bool
+    var renewThresholdSeconds: Swift.Int64
+
+    static let fallback = AuthSessionPolicy(
+        ttlSeconds: AuthTTL.sessionSeconds,
+        maxLifetimeSeconds: 30 * 86_400,
+        slidingEnabled: true,
+        renewThresholdSeconds: 3600
+    )
+
+    var cookieMaxAgeSeconds: Swift.Int64 {
+        let raw: Swift.Int64
+        if !slidingEnabled {
+            raw = ttlSeconds
+        } else if let maxLife = maxLifetimeSeconds {
+            raw = maxLife
+        } else {
+            raw = Self.browserMaxCookieAgeSeconds
+        }
+        return raw < Self.browserMaxCookieAgeSeconds ? raw : Self.browserMaxCookieAgeSeconds
+    }
+}
+
+private func updateSessionExpiry(
+    _ db: OpaquePointer,
+    sessionId: Swift.Int64,
+    newExpiresAt: Swift.Int64
+) {
+    let sql: Swift.String = """
+        UPDATE sessions
+        SET expires_at = ?2, last_seen_at = unixepoch()
+        WHERE id = ?1 AND revoked_at IS NULL AND expires_at > unixepoch();
+        """
+    var stmt: Optional<OpaquePointer> = nil
+    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK, let validStmt = stmt else {
+        if let stmt { sqlite3_finalize(stmt) }
+        return
+    }
+    defer { sqlite3_finalize(validStmt) }
+
+    _ = sqlite3_bind_int64(validStmt, 1, sessionId)
+    _ = sqlite3_bind_int64(validStmt, 2, newExpiresAt)
+    _ = sqlite3_step(validStmt)
+}
+
+private func touchSessionLastSeen(_ db: OpaquePointer, sessionId: Swift.Int64) {
+    let sql: Swift.String = """
+        UPDATE sessions
+        SET last_seen_at = unixepoch()
+        WHERE id = ?1 AND revoked_at IS NULL;
+        """
+    var stmt: Optional<OpaquePointer> = nil
+    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK, let validStmt = stmt else {
+        if let stmt { sqlite3_finalize(stmt) }
+        return
+    }
+    defer { sqlite3_finalize(validStmt) }
+
+    _ = sqlite3_bind_int64(validStmt, 1, sessionId)
+    _ = sqlite3_step(validStmt)
+}
+
 enum AuthCrypto {
     private static let hexChars: Array<Swift.UInt8> = Array("0123456789abcdef".utf8)
 
@@ -255,19 +322,6 @@ enum AuthHelpers {
         return "\(AuthCookieName.flow)=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"
     }
 
-    static func buildAuthCookie(
-        _ token: Swift.String,
-        domain: Swift.String = ".jelius.dev",
-        maxAge: Swift.Int64 = AuthTTL.sessionSeconds
-    ) -> Swift.String {
-        if domain.isEmpty || domain == "localhost" {
-            return
-                "\(AuthCookieName.auth)=\(token); Path=/; Max-Age=\(maxAge); HttpOnly; Secure; SameSite=Lax"
-        }
-        return
-            "\(AuthCookieName.auth)=\(token); Domain=\(domain); Path=/; Max-Age=\(maxAge); HttpOnly; Secure; SameSite=Lax"
-    }
-
     static func clearAuthCookie(domain: Swift.String = ".jelius.dev") -> Swift.String {
         if domain.isEmpty || domain == "localhost" {
             return "\(AuthCookieName.auth)=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"
@@ -461,6 +515,97 @@ enum AuthHelpers {
         )
         let ptr = Unmanaged.passRetained(job).toOpaque()
         Server.enqueueAsync(sendOtpEmailWorker, ptr, nil)
+    }
+
+    static func loadSessionPolicy(_ db: OpaquePointer) -> AuthSessionPolicy {
+        let sql: Swift.String = """
+            SELECT session_ttl_seconds,
+                   session_max_lifetime_seconds,
+                   session_sliding_enabled,
+                   session_renew_threshold_seconds
+            FROM auth_config
+            WHERE id = 1
+            LIMIT 1;
+            """
+        var stmt: Optional<OpaquePointer> = nil
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK,
+            let validStmt = stmt
+        else {
+            if let stmt { sqlite3_finalize(stmt) }
+            return .fallback
+        }
+        defer { sqlite3_finalize(validStmt) }
+
+        guard sqlite3_step(validStmt) == SQLITE_ROW else {
+            return .fallback
+        }
+
+        let ttl = sqlite3_column_int64(validStmt, 0)
+        let maxLifetime: Optional<Swift.Int64> =
+            sqlite3_column_type(validStmt, 1) == SQLITE_NULL
+            ? nil : sqlite3_column_int64(validStmt, 1)
+        let sliding = sqlite3_column_int(validStmt, 2) != 0
+        let threshold = sqlite3_column_int64(validStmt, 3)
+
+        return AuthSessionPolicy(
+            ttlSeconds: ttl,
+            maxLifetimeSeconds: maxLifetime,
+            slidingEnabled: sliding,
+            renewThresholdSeconds: threshold
+        )
+    }
+
+    static func buildAuthCookie(
+        _ token: Swift.String,
+        domain: Swift.String,
+        maxAge: Swift.Int64
+    ) -> Swift.String {
+        var cookie =
+            "\(AuthCookieName.auth)=\(token); Path=/; Max-Age=\(maxAge); HttpOnly; Secure; SameSite=Lax"
+        if !domain.isEmpty {
+            cookie += "; Domain=\(domain)"
+        }
+        return cookie
+    }
+
+    /// Enforces absolute max lifetime and performs throttled sliding renewal.
+    /// Returns `false` if the session has exceeded `session_max_lifetime_seconds`.
+    static func evaluateAndSlideSession(
+        _ db: OpaquePointer,
+        sessionId: Swift.Int64,
+        createdAt: Swift.Int64,
+        expiresAt: Swift.Int64,
+        lastSeenAt: Swift.Int64,
+        now: Swift.Int64
+    ) -> Swift.Bool {
+        let policy = loadSessionPolicy(db)
+
+        if let maxLife = policy.maxLifetimeSeconds, now >= createdAt + maxLife {
+            return false
+        }
+
+        var renewed = false
+        if policy.slidingEnabled {
+            let slidingTarget = now + policy.ttlSeconds
+            let cappedTarget: Swift.Int64
+            if let maxLife = policy.maxLifetimeSeconds {
+                let hardCap = createdAt + maxLife
+                cappedTarget = slidingTarget < hardCap ? slidingTarget : hardCap
+            } else {
+                cappedTarget = slidingTarget
+            }
+
+            if cappedTarget - expiresAt >= policy.renewThresholdSeconds {
+                updateSessionExpiry(db, sessionId: sessionId, newExpiresAt: cappedTarget)
+                renewed = true
+            }
+        }
+
+        if !renewed && (now - lastSeenAt) >= 300 {
+            touchSessionLastSeen(db, sessionId: sessionId)
+        }
+
+        return true
     }
 }
 

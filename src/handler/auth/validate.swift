@@ -23,7 +23,10 @@ private struct AuthService {
 private struct AuthSession {
     var id: Swift.Int64
     var userId: Swift.Int64
+    var createdAt: Swift.Int64
+    var expiresAt: Swift.Int64
     var lastSeenAt: Swift.Int64
+    var now: Swift.Int64
     var username: Swift.String
     var email: Swift.String
     var role: Swift.String
@@ -309,7 +312,8 @@ private func querySession(_ db: OpaquePointer, tokenHash: Array<Swift.UInt8>) ->
     AuthSession
 > {
     let sql: Swift.String = """
-        SELECT s.id, s.user_id, s.last_seen_at, u.username, u.email, u.role, u.status
+        SELECT s.id, s.user_id, s.created_at, s.expires_at, s.last_seen_at, unixepoch(),
+               u.username, u.email, u.role, u.status
         FROM sessions s
         JOIN users u ON u.id = s.user_id
         WHERE s.token_hash = ?1
@@ -331,11 +335,14 @@ private func querySession(_ db: OpaquePointer, tokenHash: Array<Swift.UInt8>) ->
     return AuthSession(
         id: sqlite3_column_int64(validStmt, 0),
         userId: sqlite3_column_int64(validStmt, 1),
-        lastSeenAt: sqlite3_column_int64(validStmt, 2),
-        username: columnText(validStmt, 3),
-        email: columnText(validStmt, 4),
-        role: columnText(validStmt, 5),
-        status: columnText(validStmt, 6)
+        createdAt: sqlite3_column_int64(validStmt, 2),
+        expiresAt: sqlite3_column_int64(validStmt, 3),
+        lastSeenAt: sqlite3_column_int64(validStmt, 4),
+        now: sqlite3_column_int64(validStmt, 5),
+        username: columnText(validStmt, 6),
+        email: columnText(validStmt, 7),
+        role: columnText(validStmt, 8),
+        status: columnText(validStmt, 9)
     )
 }
 
@@ -596,11 +603,11 @@ private func createStepupFlow(
     return flowToken
 }
 
-private func touchSessionIfStale(_ db: OpaquePointer, sessionId: Swift.Int64) {
+private func revokeExpiredMaxLifetimeSession(_ db: OpaquePointer, sessionId: Swift.Int64) {
     let sql: Swift.String = """
         UPDATE sessions
-        SET last_seen_at = unixepoch()
-        WHERE id = ?1 AND (unixepoch() - last_seen_at) >= 60;
+        SET revoked_at = unixepoch(), revoked_reason = 'max_lifetime'
+        WHERE id = ?1 AND revoked_at IS NULL;
         """
     var stmt: Optional<OpaquePointer> = nil
     guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK, let validStmt = stmt else {
@@ -752,6 +759,35 @@ private func touchApiKeyIfStale(_ db: OpaquePointer, keyId: Swift.Int64) {
         return result.ok_ptr(nil)
     }
 
+    // 4b. Enforce absolute max lifetime & apply throttled sliding renewal
+    guard
+        AuthHelpers.evaluateAndSlideSession(
+            db,
+            sessionId: session.id,
+            createdAt: session.createdAt,
+            expiresAt: session.expiresAt,
+            lastSeenAt: session.lastSeenAt,
+            now: session.now
+        )
+    else {
+        revokeExpiredMaxLifetimeSession(db, sessionId: session.id)
+        Server.setHeader(
+            ctx, "Set-Cookie",
+            AuthHelpers.clearAuthCookie(domain: cookieDomain(for: service.host)))
+        if isBrowser {
+            let rd = percentEncodeQuery(originalUri)
+            sendRedirect(ctx, location: "/_selfauth/?rd=\(rd)")
+        } else {
+            sendJSON(
+                ctx,
+                status: 401,
+                body:
+                    "{\"status\":\"reject\",\"reason\":\"generic\",\"message\":\"authentication required\"}"
+            )
+        }
+        return result.ok_ptr(nil)
+    }
+
     // 5. Check user hard block
     if let blockRef = queryActiveUserBlock(db, userId: session.userId) {
         if isBrowser {
@@ -848,7 +884,6 @@ private func touchApiKeyIfStale(_ db: OpaquePointer, keyId: Swift.Int64) {
     }
 
     // 8. Authenticated & authorized
-    touchSessionIfStale(db, sessionId: session.id)
     Server.setHeader(ctx, "Cache-Control", "no-store")
     Server.setHeader(ctx, "X-SelfAuth-User", session.username)
     Server.setHeader(ctx, "X-SelfAuth-Email", session.email)
