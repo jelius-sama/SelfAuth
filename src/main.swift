@@ -20,6 +20,18 @@ private func handleRequest(req: Optional<OpaquePointer>, method: String, path: S
     result.destroy(&routingResult)
 }
 
+private func registerScheduledTasks() {
+    let twelveHoursMs: Swift.UInt64 = 12 * 60 * 60 * 1000
+    Server.periodicSchedular(twelveHoursMs) {
+        var cleanupRes = Handler.auth.cleanup()
+        if result.is_err(&cleanupRes) {
+            logError("\(String.into(cleanupRes.error))")
+            string.destroy(&cleanupRes.error)
+        }
+        result.destroy(&cleanupRes)
+    }
+}
+
 @c public func main() -> Int {
     Logger.shared.setLevel(.debug)
 
@@ -76,6 +88,7 @@ private func handleRequest(req: Optional<OpaquePointer>, method: String, path: S
 
     Database.open()
     Database.applyMigrations()
+    registerScheduledTasks()
 
     Handler.initialize()
     Server.start("0.0.0.0", 6000, handleRequest)

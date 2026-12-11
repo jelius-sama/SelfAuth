@@ -15,6 +15,7 @@ typedef struct {
     Result (*getPoWChallenge)(void *);
     Result (*validatePoWChallenge)(void *);
     Result (*logout)(void *);
+    Result (*cleanup)();
 } AuthHandlerNamespace;
 
 #endif // AUTH_H_

@@ -648,4 +648,5 @@ let AuthHandler = AuthHandlerNamespace(
     getPoWChallenge: api_auth_pow_get,
     validatePoWChallenge: api_auth_pow_post,
     logout: api_auth_logout,
+    cleanup: cleanup_expired_auth_state,
 )

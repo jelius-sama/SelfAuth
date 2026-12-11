@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Jelius Basumatary <personal@jelius.dev>
 
 cmake_minimum_required(VERSION 3.29)
-project(SelfAuth VERSION 2.1.0 LANGUAGES Swift C)
+project(SelfAuth VERSION 2.2.0 LANGUAGES Swift C)
 
 set(TARGET_NAME "SelfAuth")
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
@@ -99,6 +99,7 @@ add_executable(${TARGET_NAME}
     src/database/init.swift
     src/handler/handler.swift
     src/handler/auth/auth.swift
+    src/handler/auth/cleanup.swift
     src/handler/auth/validate.swift
     src/handler/auth/logout.swift
     src/handler/auth/signin.swift
