@@ -8,12 +8,13 @@ import Shim
 import Handler
 import SQLite
 import EmbeddedGlibc
+import Util
 
 private func handleRequest(req: Optional<OpaquePointer>, method: String, path: String, body: String)
 {
     var routingResult = Route(req: req, method: method, path: path, body: body)
     if result.is_err(&routingResult) {
-        string.print("%S\n", routingResult.error)
+        logError("[REQ] \(String.into(routingResult.error))")
         string.destroy(&routingResult.error)
     }
     result.destroy(&routingResult)
@@ -22,14 +23,51 @@ private func handleRequest(req: Optional<OpaquePointer>, method: String, path: S
 @c public func main() -> Int {
     Logger.shared.setLevel(.debug)
 
-    guard
-        let fileHandle = Logger.shared.addFile(
-            path: "/tmp/SelfAuth.log",
-            level: .info,
-            config: FileLogConfig(maxFileSize: 5 * 1024 * 1024)
-        )
-    else {
-        fatalError("Could not open /tmp/SelfAuth.log")
+    let logDir = "/logs"
+    let logFile = "/SelfAuth.log"
+    let dataDirCount = strlen(SelfAuth.dataDir)
+    let logDirCount = logDir.utf8.count
+    let logFileCount = logFile.utf8.count
+    let logTotalCount = dataDirCount + logDirCount + logFileCount + 1  // +1 for '\0'
+    var logPathBuf = InlineArray<128, CChar>(repeating: 0)
+
+    guard logTotalCount <= logPathBuf.count else {
+        fatalError("Log path exceeds 128-byte stack buffer")
+    }
+
+    var logSpan = logPathBuf.mutableSpan
+
+    logSpan.withUnsafeMutableBufferPointer { buffer in
+        guard let base = buffer.baseAddress else {
+            fatalError("nil pointer referencing log path buffer")
+        }
+
+        // Build "<dataDir>/logs\0" in the stack buffer
+        memcpy(base, SelfAuth.dataDir, dataDirCount)
+        memcpy(base + dataDirCount, logDir, logDirCount + 1)  // Includes '\0'
+        Util.ensureDirectoryExists(Swift.String(cString: base))  // creates the directory
+
+        // Overwrite the '\0' after "/logs" with "/SelfAuth.log\0"
+        memcpy(base + dataDirCount + logDirCount, logFile, logFileCount + 1)
+    }
+
+    let _ = consume logSpan
+
+    let fileHandle = logPathBuf.span.withUnsafeBufferPointer { buffer in
+        guard let base = buffer.baseAddress else {
+            fatalError("nil pointer referencing log path")
+        }
+        let logPath = Swift.String(cString: base)
+        guard
+            let handle = Logger.shared.addFile(
+                path: logPath,
+                level: .info,
+                config: FileLogConfig(maxFileSize: 5 * 1024 * 1024)
+            )
+        else {
+            fatalError("Could not open \(logPath)")
+        }
+        return handle
     }
 
     logOk(

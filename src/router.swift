@@ -147,7 +147,11 @@ func Route(req: Optional<OpaquePointer>, method: String, path: String, body: Str
             }
 
             if result.is_err(&handlerResult) {
-                string.print("%S\n", handlerResult.error)
+                logError(
+                    "SelfAuth API Handle @", String.into(method), "\(String.into(path)):",
+                    String.into(handlerResult.error)
+                )
+
                 string.destroy(&handlerResult.error)
             }
             result.destroy(&handlerResult)
@@ -184,7 +188,10 @@ func Route(req: Optional<OpaquePointer>, method: String, path: String, body: Str
             }
 
             if result.is_err(&handlerResult) {
-                string.print("%S\n", handlerResult.error)
+                logError(
+                    "SelfAuth API Handle @", String.into(method), "\(String.into(path)):",
+                    String.into(handlerResult.error)
+                )
                 string.destroy(&handlerResult.error)
             }
             result.destroy(&handlerResult)
@@ -210,7 +217,10 @@ func Route(req: Optional<OpaquePointer>, method: String, path: String, body: Str
         }
 
         if result.is_err(&handlerResult) {
-            string.print("%S\n", handlerResult.error)
+            logError(
+                "SelfAuth API Handle @", String.into(method), "\(String.into(path)):",
+                String.into(handlerResult.error)
+            )
             string.destroy(&handlerResult.error)
         }
         result.destroy(&handlerResult)
